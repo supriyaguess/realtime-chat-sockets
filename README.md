@@ -51,8 +51,8 @@ npm run dev                   # http://localhost:5173
 
 Realtime events (Socket.IO, `auth: { token }` in the handshake):
 
-- client to server, each with an acknowledgement: `message:send` `{ clientMsgId, text, replyTo? }` (retrying with the same `clientMsgId` never creates a duplicate), `message:edit` `{ id, text }`, `message:delete` `{ id }`, `reaction:set` `{ id, emoji | null }`. Also `typing` `{ typing }`, which is relayed and never stored.
-- server to client: `room:state` (room info, who you are, members, who is online, history), `message:new`, `message:updated`, `message:deleted`, `reaction:updated`, `typing`, `presence:update`, `member:joined`, `room:warning` (5 and 1 minute before the end), `room:extended`, `room:closed`.
+- client to server, each with an acknowledgement: `message:send` `{ clientMsgId, text, replyTo? }` (retrying with the same `clientMsgId` never creates a duplicate), `message:edit` `{ id, text }`, `message:delete` `{ id }`, `reaction:set` `{ id, emoji | null }`, and for the host `member:kick` `{ userId }` and `room:lock` `{ locked }`. Also `typing` `{ typing }`, which is relayed and never stored.
+- server to client: `room:state` (room info, who you are, members, who is online, history), `message:new`, `message:updated`, `message:deleted`, `reaction:updated`, `typing`, `presence:update`, `member:removed`, `removed` (sent to the person who was removed), `room:locked`, `member:joined`, `room:warning` (5 and 1 minute before the end), `room:extended`, `room:closed`.
 
 ## How a room is stored
 
@@ -60,6 +60,13 @@ Everything for a room lives in Redis and expires with it: the room hash, the mem
 Joining runs as a single Lua script, so the member limit and the unique-name rule hold even when many people join at once.
 
 Edits, deletes and reactions are kept as an overlay next to the append-only message stream and merged in when history is read. Only authors can edit; authors and the host can delete; each person has one reaction per message. Presence counts open connections per person, so two tabs are one person. On reconnect the client sends the id of its newest message and gets only what it missed.
+
+## Abuse protection
+
+- Every payload is checked with zod. Names and messages have control characters and Unicode direction overrides removed; names also get their spaces collapsed. The client renders text as plain text, so markup stays inert.
+- Rate limits live in Redis (a Lua script counts hits in a fixed window), so they hold across several server instances. HTTP: room creation per client address, joining per address and room (this also slows password guessing), extending. Sockets: messages per person (default 15 per 10 seconds) and a separate limit for edits, deletes, reactions and host actions. A limited request gets a `RATE_LIMITED` code and a retry time. If Redis is slow or down the limiter lets requests through instead of blocking the chat.
+- Passwords are stored as bcrypt hashes, and the host never needs the password. The host can remove people (the same session can't rejoin) and lock the room.
+- CORS is limited to `CLIENT_URL`, and helmet sets the security headers.
 
 ## Queues
 
