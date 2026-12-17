@@ -18,9 +18,11 @@ interface Props {
   maxMembers: number;
   status: ChatStatus;
   onShare: () => void;
+  // only passed for the host
+  onExtend?: () => void;
 }
 
-export const ChatHeader = ({ name, expiresAt, memberCount, maxMembers, status, onShare }: Props) => {
+export const ChatHeader = ({ name, expiresAt, memberCount, maxMembers, status, onShare, onExtend }: Props) => {
   const remaining = useCountdown(expiresAt);
 
   return (
@@ -43,6 +45,9 @@ export const ChatHeader = ({ name, expiresAt, memberCount, maxMembers, status, o
         <ClockIcon width={14} height={14} />{formatCountdown(remaining)}
       </div>
 
+      {onExtend && (
+        <button type="button" onClick={onExtend} aria-label="Add 15 minutes" title="Add 15 minutes" className="rounded-full border border-slate-300 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">+15m</button>
+      )}
       <button type="button" onClick={onShare} aria-label="Invite people" className="grid size-9 place-items-center rounded-full text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"><ShareIcon /></button>
       <ThemeToggle />
     </header>

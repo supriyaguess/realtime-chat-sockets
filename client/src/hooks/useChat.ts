@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { io, type Socket } from "socket.io-client";
-import { API_URL, type RoomInfo } from "../lib/api";
+import { API_URL, extendRoom, type RoomInfo } from "../lib/api";
 import { newClientMsgId, type ChatMessage, type Item } from "../lib/messages";
 import type { StoredSession } from "../lib/session";
 
@@ -75,6 +75,13 @@ export const useChat = (roomId: string, session: StoredSession) => {
       if (memberCount !== undefined) setRoom((r) => (r ? { ...r, memberCount } : r));
       addSystem(`${name} joined`);
     });
+    socket.on("room:warning", ({ minutesLeft }: { minutesLeft: number }) =>
+      addSystem(`This room closes in ${minutesLeft} ${minutesLeft === 1 ? "minute" : "minutes"}`));
+    socket.on("room:extended", ({ expiresAt }: { expiresAt: number }) => {
+      setRoom((r) => (r ? { ...r, expiresAt } : r));
+      addSystem("The host added more time");
+    });
+    socket.on("room:closed", () => setStatus("closed"));
     socket.on("member:left", ({ name }: { name: string }) => addSystem(`${name} left`));
 
     return () => {
@@ -129,5 +136,11 @@ export const useChat = (roomId: string, session: StoredSession) => {
     [emit, items],
   );
 
-  return { status, room, items, me: meRef.current, send, retry };
+  // the host can push the closing time back
+  const extend = useCallback(async (minutes: number) => {
+    const { expiresAt } = await extendRoom(roomId, minutes, session.token);
+    setRoom((r) => (r ? { ...r, expiresAt } : r));
+  }, [roomId, session.token]);
+
+  return { status, room, items, me: meRef.current, send, retry, extend };
 };

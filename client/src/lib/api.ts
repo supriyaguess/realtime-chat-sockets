@@ -54,3 +54,6 @@ export const getRoom = (id: string) => request<RoomInfo>(`/rooms/${encodeURIComp
 
 export const joinRoom = (id: string, body: { name: string; password?: string; creatorToken?: string }, previousToken?: string) =>
   request<JoinResponse>(`/rooms/${encodeURIComponent(id)}/join`, { body, token: previousToken });
+
+export const extendRoom = (id: string, minutes: number, token: string) =>
+  request<{ expiresAt: number }>(`/rooms/${encodeURIComponent(id)}/extend`, { body: { minutes }, token });
