@@ -86,12 +86,13 @@ GEMINI_API_KEY=... REDIS_URL=... MONGO_URL=... .venv/bin/python -m worker.main
 
 `GET /rooms/:id/export` returns the chat as a text file for people in the room: the saved messages joined with the newest ones still in Redis, edits applied, deleted messages left out.
 
-## Deploying on Render (free)
+## Deploying (Render for the API, Vercel for the web app)
 
-`render.yaml` describes two services: `flashhuddle-api` (Node web service) and `flashhuddle` (static site). In Render choose New, Blueprint, and pick this repository. It asks for:
+**API on Render.** `render.yaml` describes the `flashhuddle-api` web service. In Render choose New, Blueprint, and pick this repository. It asks for `REDIS_URL`, `MONGO_URL` and `CLIENT_URL` (the web app's address). MongoDB needs its own database name in the URL (`.../flashhuddle?...`), and Atlas must allow connections from Render.
 
-- `REDIS_URL` and `MONGO_URL` for the API. MongoDB needs its own database name in the URL (`.../flashhuddle`), and Atlas must allow connections from Render.
-- `CLIENT_URL` for the API (the static site's address) and `VITE_API_URL` for the static site (the API's address). Render may add a suffix to the names, so copy the real addresses after the first deploy, then redeploy the static site.
+**Web app on Vercel.** Import the repository, set the root directory to `client`, and add the environment variable `VITE_API_URL` with the API's address. `client/vercel.json` makes links such as `/r/abc123` load the app.
+
+Render may add a suffix to the service name, so use the real addresses: deploy the API first, then the web app, then put the web app's address into `CLIENT_URL` on Render.
 
 The free web service sleeps after 15 minutes without traffic. Rooms and queued jobs live in Redis, so they survive a restart; the first request after sleeping takes about a minute. Free instances share a monthly hour pool, so a second always-on service uses it up faster.
 
