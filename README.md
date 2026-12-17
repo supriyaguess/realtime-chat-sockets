@@ -51,13 +51,15 @@ npm run dev                   # http://localhost:5173
 
 Realtime events (Socket.IO, `auth: { token }` in the handshake):
 
-- client to server: `message:send` `{ clientMsgId, text }` with an acknowledgement. Retrying with the same `clientMsgId` never creates a duplicate.
-- server to client: `room:state` (room info, who you are, recent history), `message:new`, `member:joined`, `member:left`, `room:warning` (5 and 1 minute before the end), `room:extended`, `room:closed`.
+- client to server, each with an acknowledgement: `message:send` `{ clientMsgId, text, replyTo? }` (retrying with the same `clientMsgId` never creates a duplicate), `message:edit` `{ id, text }`, `message:delete` `{ id }`, `reaction:set` `{ id, emoji | null }`. Also `typing` `{ typing }`, which is relayed and never stored.
+- server to client: `room:state` (room info, who you are, members, who is online, history), `message:new`, `message:updated`, `message:deleted`, `reaction:updated`, `typing`, `presence:update`, `member:joined`, `room:warning` (5 and 1 minute before the end), `room:extended`, `room:closed`.
 
 ## How a room is stored
 
 Everything for a room lives in Redis and expires with it: the room hash, the member hash, the name index and the message stream (capped at 200 entries).
 Joining runs as a single Lua script, so the member limit and the unique-name rule hold even when many people join at once.
+
+Edits, deletes and reactions are kept as an overlay next to the append-only message stream and merged in when history is read. Only authors can edit; authors and the host can delete; each person has one reaction per message. Presence counts open connections per person, so two tabs are one person. On reconnect the client sends the id of its newest message and gets only what it missed.
 
 ## Queues
 
