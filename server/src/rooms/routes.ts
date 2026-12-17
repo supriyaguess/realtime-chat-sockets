@@ -1,8 +1,11 @@
 import { Router } from "express";
+import type { Server } from "socket.io";
 import type { Config } from "../config.js";
 import { signSession, verifySession } from "../auth/tokens.js";
 import { HttpError, validateBody } from "../middleware.js";
-import { createRoomSchema, joinRoomSchema } from "./schemas.js";
+import type { Queues } from "../queues/index.js";
+import { roomChannel } from "../queues/workers.js";
+import { createRoomSchema, extendRoomSchema, joinRoomSchema, MAX_ROOM_MINUTES } from "./schemas.js";
 import type { RoomStore } from "./store.js";
 
 const JOIN_ERRORS = {
@@ -13,11 +16,19 @@ const JOIN_ERRORS = {
   bad_password: new HttpError(401, "Wrong room password", "BAD_PASSWORD"),
 } as const;
 
-export const createRoomRouter = (config: Config, store: RoomStore) => {
+interface Deps {
+  config: Config;
+  store: RoomStore;
+  queues: Queues;
+  io: Server;
+}
+
+export const createRoomRouter = ({ config, store, queues, io }: Deps) => {
   const router = Router();
 
   router.post("/", validateBody(createRoomSchema), async (req, res) => {
     const { id, creatorToken, expiresAt } = await store.create(req.body);
+    await queues.scheduleLifecycle(id, expiresAt);
     res.status(201).json({ roomId: id, path: `/r/${id}`, creatorToken, expiresAt });
   });
 
@@ -38,8 +49,28 @@ export const createRoomRouter = (config: Config, store: RoomStore) => {
     const result = await store.join(roomId, { ...req.body, existingUserId });
     if (!result.ok) throw JOIN_ERRORS[result.reason];
 
-    const token = signSession(config.JWT_SECRET, { userId: result.userId, name: result.name, roomId, role: result.role }, result.expiresAt);
+    const token = signSession(config.JWT_SECRET, { userId: result.userId, name: result.name, roomId, role: result.role }, Date.now() + MAX_ROOM_MINUTES * 60_000);
     res.json({ token, userId: result.userId, name: result.name, role: result.role, expiresAt: result.expiresAt });
+  });
+
+  // Only the creator can add time. Warnings and the close job move with the new expiry.
+  router.post("/:id/extend", validateBody(extendRoomSchema), async (req, res) => {
+    const roomId = String(req.params.id);
+    const header = req.headers.authorization;
+    const session = header?.startsWith("Bearer ") ? verifySession(config.JWT_SECRET, header.slice(7)) : null;
+    if (!session || session.roomId !== roomId) throw new HttpError(401, "Join the room first", "UNAUTHORIZED");
+    if (session.role !== "creator") throw new HttpError(403, "Only the host can add time", "FORBIDDEN");
+
+    const result = await store.extend(roomId, req.body.minutes);
+    if (!result.ok) {
+      if (result.reason === "not_found") throw JOIN_ERRORS.not_found;
+      throw new HttpError(409, "This room is already at its maximum length", "MAX_LENGTH");
+    }
+
+    await queues.cancelLifecycle(roomId, result.previous);
+    await queues.scheduleLifecycle(roomId, result.expiresAt);
+    io.to(roomChannel(roomId)).emit("room:extended", { expiresAt: result.expiresAt });
+    res.json({ expiresAt: result.expiresAt });
   });
 
   return router;

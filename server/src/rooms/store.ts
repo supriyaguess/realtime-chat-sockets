@@ -3,7 +3,7 @@ import { nanoid } from "nanoid";
 import bcrypt from "bcryptjs";
 import type { Redis } from "ioredis";
 import type { Role } from "../auth/tokens.js";
-import type { CreateRoomInput } from "./schemas.js";
+import { MAX_ROOM_MINUTES, type CreateRoomInput } from "./schemas.js";
 
 // Keys outlive the room by a little, so the last socket events still resolve.
 const GRACE_MS = 60_000;
@@ -140,6 +140,34 @@ export class RoomStore {
     // a returning member keeps the name they first joined with
     const name = code === 0 ? ((await this.memberName(id, userId)) ?? args.name) : args.name;
     return { ok: true, role, userId, name, expiresAt };
+  }
+
+  // Adds time to a room, up to the overall cap. Returns the old and new expiry.
+  async extend(id: string, minutes: number): Promise<{ ok: true; previous: number; expiresAt: number } | { ok: false; reason: "not_found" | "max_reached" }> {
+    const k = keys(id);
+    const data = await this.redis.hgetall(k.room);
+    const previous = Number(data.expiresAt);
+    if (!data.name || previous <= Date.now()) return { ok: false, reason: "not_found" };
+
+    const expiresAt = Math.min(previous + minutes * 60_000, Number(data.createdAt) + MAX_ROOM_MINUTES * 60_000);
+    if (expiresAt <= previous) return { ok: false, reason: "max_reached" };
+
+    const keepUntil = expiresAt + GRACE_MS;
+    await this.redis
+      .multi()
+      .hset(k.room, "expiresAt", String(expiresAt))
+      .pexpireat(k.room, keepUntil)
+      .pexpireat(k.members, keepUntil)
+      .pexpireat(k.names, keepUntil)
+      .pexpireat(k.msgs, keepUntil)
+      .exec();
+    return { ok: true, previous, expiresAt };
+  }
+
+  // Removes everything stored for a room once it has closed.
+  async destroy(id: string): Promise<void> {
+    const k = keys(id);
+    await this.redis.del(k.room, k.members, k.names, k.msgs);
   }
 
   async isMember(id: string, userId: string): Promise<boolean> {

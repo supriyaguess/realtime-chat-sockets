@@ -2,6 +2,8 @@ import express from "express";
 import cors from "cors";
 import helmet from "helmet";
 import type { Redis } from "ioredis";
+import type { Server } from "socket.io";
+import type { Queues } from "./queues/index.js";
 import { allowedOrigins, type Config } from "./config.js";
 import { errorHandler } from "./middleware.js";
 import { createRoomRouter } from "./rooms/routes.js";
@@ -11,9 +13,11 @@ interface Deps {
   config: Config;
   redis: Redis;
   store: RoomStore;
+  queues: Queues;
+  io: Server;
 }
 
-export const createApp = ({ config, redis, store }: Deps) => {
+export const createApp = ({ config, redis, store, queues, io }: Deps) => {
   const app = express();
 
   app.use(helmet());
@@ -28,7 +32,7 @@ export const createApp = ({ config, redis, store }: Deps) => {
     res.status(redisOk ? 200 : 503).json({ status: redisOk ? "ok" : "degraded", redis: redisOk ? "up" : "down" });
   });
 
-  app.use("/rooms", createRoomRouter(config, store));
+  app.use("/rooms", createRoomRouter({ config, store, queues, io }));
   app.use(errorHandler);
 
   return app;

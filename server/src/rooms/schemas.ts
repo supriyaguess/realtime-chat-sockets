@@ -3,6 +3,10 @@ import { z } from "zod";
 // Rooms can only live for one of these durations.
 export const TTL_OPTIONS_MINUTES = [15, 60, 360, 1440] as const;
 
+// A room can be extended, but never to live longer than this in total.
+export const MAX_ROOM_MINUTES = 1440;
+export const EXTEND_OPTIONS_MINUTES = [15, 60] as const;
+
 const displayName = z.string().trim().min(2).max(24);
 
 export const createRoomSchema = z.object({
@@ -23,6 +27,12 @@ export const joinRoomSchema = z.object({
 export const sendMessageSchema = z.object({
   clientMsgId: z.string().min(8).max(64),
   text: z.string().trim().min(1).max(2000),
+});
+
+export const extendRoomSchema = z.object({
+  minutes: z.coerce.number().refine((v) => (EXTEND_OPTIONS_MINUTES as readonly number[]).includes(v), {
+    message: `minutes must be one of ${EXTEND_OPTIONS_MINUTES.join(", ")}`,
+  }),
 });
 
 export type CreateRoomInput = z.infer<typeof createRoomSchema>;
