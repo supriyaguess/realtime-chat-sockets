@@ -1,0 +1,56 @@
+export const API_URL = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/+$/, "") || "http://localhost:4000";
+
+export interface RoomInfo {
+  id: string;
+  name: string;
+  expiresAt: number;
+  maxMembers: number;
+  hasPassword: boolean;
+  locked: boolean;
+  memberCount: number;
+}
+
+export interface JoinResponse {
+  token: string;
+  userId: string;
+  name: string;
+  role: "creator" | "member";
+  expiresAt: number;
+}
+
+export interface CreateRoomInput {
+  name: string;
+  ttlMinutes: number;
+  maxMembers: number;
+  password?: string;
+}
+
+export class ApiError extends Error {
+  constructor(public status: number, message: string, public code?: string) {
+    super(message);
+  }
+}
+
+const request = async <T>(path: string, init?: { body?: unknown; token?: string }): Promise<T> => {
+  let res: Response;
+  try {
+    res = await fetch(API_URL + path, {
+      method: init?.body ? "POST" : "GET",
+      headers: { "content-type": "application/json", ...(init?.token && { authorization: `Bearer ${init.token}` }) },
+      body: init?.body ? JSON.stringify(init.body) : undefined,
+    });
+  } catch {
+    throw new ApiError(0, "Can't reach the server. If it was idle it may take up to a minute to wake up, please try again.", "NETWORK");
+  }
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new ApiError(res.status, data.message || "Something went wrong", data.code);
+  return data as T;
+};
+
+export const createRoom = (input: CreateRoomInput) =>
+  request<{ roomId: string; creatorToken: string; expiresAt: number }>("/rooms", { body: input });
+
+export const getRoom = (id: string) => request<RoomInfo>(`/rooms/${encodeURIComponent(id)}`);
+
+export const joinRoom = (id: string, body: { name: string; password?: string; creatorToken?: string }, previousToken?: string) =>
+  request<JoinResponse>(`/rooms/${encodeURIComponent(id)}/join`, { body, token: previousToken });
