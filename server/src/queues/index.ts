@@ -1,4 +1,5 @@
 import { Queue } from "bullmq";
+import { duplicateConnection } from "../redis.js";
 import type { Redis } from "ioredis";
 import type { ChatMessage } from "../rooms/store.js";
 
@@ -41,7 +42,7 @@ export interface QueueOptions {
 export const createQueues = (redis: Redis, { backoffMs = 1000 }: QueueOptions = {}) => {
   // BullMQ keeps blocking connections, so each queue gets its own
   const history = new Queue<PersistJob | ModifyJob>(HISTORY_QUEUE, {
-    connection: redis.duplicate(),
+    connection: duplicateConnection(redis),
     defaultJobOptions: {
       attempts: 8,
       backoff: { type: "exponential", delay: backoffMs },
@@ -51,13 +52,13 @@ export const createQueues = (redis: Redis, { backoffMs = 1000 }: QueueOptions = 
     },
   });
   const lifecycle = new Queue<LifecycleJob>(LIFECYCLE_QUEUE, {
-    connection: redis.duplicate(),
+    connection: duplicateConnection(redis),
     defaultJobOptions: { attempts: 3, backoff: { type: "fixed", delay: 2000 }, removeOnComplete: true, removeOnFail: { age: 24 * 3600 } },
   });
 
   // One try only: if it fails the person can ask again.
   const summary = new Queue<SummaryJob>(SUMMARY_QUEUE, {
-    connection: redis.duplicate(),
+    connection: duplicateConnection(redis),
     defaultJobOptions: { attempts: 1, removeOnComplete: { count: 100 }, removeOnFail: { age: 24 * 3600 } },
   });
   const requestSummary = (job: SummaryJob) => summary.add("summarize", job, { jobId: `sum_${job.roomId}_${job.requestId}` });

@@ -1,4 +1,5 @@
 import http from "node:http";
+import { duplicateConnection } from "./redis.js";
 import { createAdapter } from "@socket.io/redis-adapter";
 import { Server } from "socket.io";
 import type { Redis } from "ioredis";
@@ -20,15 +21,15 @@ export const createServer = (config: Config, redis: Redis, queueOptions: QueueOp
   const limiter = new RateLimiter(redis, config.RATE_LIMIT_ENABLED);
   const io = new Server({ cors: { origin: allowedOrigins(config) } });
   // With the adapter, an emit on one server instance reaches sockets connected to the others
-  const pub = redis.duplicate();
-  const sub = redis.duplicate();
+  const pub = duplicateConnection(redis);
+  const sub = duplicateConnection(redis);
   io.adapter(createAdapter(pub, sub));
   const app = createApp({ config, redis, store, queues, io, limiter, db });
   const server = http.createServer(app);
   io.attach(server);
   registerSockets(io, config, store, queues, limiter);
 
-  const summaryEvents = config.SUMMARY_ENABLED ? listenForSummaries(redis.duplicate(), io) : null;
+  const summaryEvents = config.SUMMARY_ENABLED ? listenForSummaries(duplicateConnection(redis), io) : null;
   const workers = config.RUN_WORKERS ? startWorkers(redis, { io, store, db }) : null;
 
   const close = async () => {

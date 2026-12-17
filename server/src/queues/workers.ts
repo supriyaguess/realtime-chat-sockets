@@ -1,4 +1,5 @@
 import { Worker } from "bullmq";
+import { duplicateConnection } from "../redis.js";
 import type { Redis } from "ioredis";
 import type { Server } from "socket.io";
 import type { HistoryDb } from "../history/mongo.js";
@@ -42,11 +43,11 @@ export const handleLifecycle = (io: Server, store: RoomStore) => async (job: Lif
 
 export const startWorkers = (redis: Redis, deps: { io: Server; store: RoomStore; db: HistoryDb }) => {
   const history = new Worker<PersistJob | ModifyJob>(HISTORY_QUEUE, (job) => (job.name === "modify" ? modifyMessage(deps.db)(job.data as ModifyJob) : persistMessage(deps.db)(job.data as PersistJob)), {
-    connection: redis.duplicate(),
+    connection: duplicateConnection(redis),
     concurrency: 5,
   });
   const lifecycle = new Worker<LifecycleJob>(LIFECYCLE_QUEUE, (job) => handleLifecycle(deps.io, deps.store)(job.data), {
-    connection: redis.duplicate(),
+    connection: duplicateConnection(redis),
     concurrency: 5,
   });
 
