@@ -33,9 +33,28 @@ npm run dev                   # http://localhost:4000/health
 npm test
 ```
 
+## API
+
+| Method | Path | Purpose |
+|---|---|---|
+| POST | `/rooms` | Create a room: `name`, `ttlMinutes` (15, 60, 360, 1440), `maxMembers`, optional `password`. Returns the room id and a one-time `creatorToken` |
+| GET | `/rooms/:id` | Public room info (name, expiry, member count). 404 once the room has expired |
+| POST | `/rooms/:id/join` | Join with a display name (and the password if the room has one). Returns a session token that is valid until the room expires |
+| GET | `/health` | Redis status |
+
+Realtime events (Socket.IO, `auth: { token }` in the handshake):
+
+- client to server: `message:send` `{ clientMsgId, text }` with an acknowledgement. Retrying with the same `clientMsgId` never creates a duplicate.
+- server to client: `room:state` (room info, who you are, recent history), `message:new`, `member:joined`, `member:left`.
+
+## How a room is stored
+
+Everything for a room lives in Redis and expires with it: the room hash, the member hash, the name index and the message stream (capped at 200 entries).
+Joining runs as a single Lua script, so the member limit and the unique-name rule hold even when many people join at once.
+
 ## Status
 
 - [x] Project structure, config validation, health check, Docker services
-- [ ] Rooms, join tokens, realtime messages
+- [x] Rooms, join tokens, realtime messages
 - [ ] Web UI
 - [ ] Queue-based history, room expiry, AI summaries
