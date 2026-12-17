@@ -35,7 +35,7 @@ export const registerSockets = (io: Server, config: Config, store: RoomStore) =>
 
     const room = await store.get(session.roomId);
     socket.emit("room:state", { room, me: { userId: session.userId, name: session.name, role: session.role }, history: await store.history(session.roomId) });
-    socket.to(channel).emit("member:joined", { userId: session.userId, name: session.name });
+    socket.to(channel).emit("member:joined", { userId: session.userId, name: session.name, memberCount: room?.memberCount });
 
     socket.on("message:send", async (payload: unknown, ack?: Ack) => {
       const reply: Ack = typeof ack === "function" ? ack : () => {};
@@ -51,7 +51,8 @@ export const registerSockets = (io: Server, config: Config, store: RoomStore) =>
 
       try {
         const { message, duplicate } = await store.addMessage(session.roomId, { userId: session.userId, name: session.name, ...parsed.data });
-        if (!duplicate) io.to(channel).emit("message:new", message);
+        // clientMsgId lets the sender match this broadcast to the message they just sent
+        if (!duplicate) io.to(channel).emit("message:new", { ...message, clientMsgId: parsed.data.clientMsgId });
         reply({ ok: true, id: message.id, ts: message.ts });
       } catch (err) {
         logger.error({ err }, "failed to save message");
