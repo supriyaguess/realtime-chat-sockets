@@ -7,6 +7,8 @@ const schema = z.object({
   CLIENT_URL: z.string().default("http://localhost:5173"),
   REDIS_URL: z.string().default("redis://localhost:6379"),
   MONGO_URL: z.string().default("mongodb://localhost:27017/flashhuddle"),
+  // set to false to run the queue workers in a separate process
+  RUN_WORKERS: z.enum(["true", "false"]).default("true").transform((v) => v === "true"),
   JWT_SECRET: z.string().min(16, "JWT_SECRET must be at least 16 characters"),
 });
 
