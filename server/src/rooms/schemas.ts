@@ -1,0 +1,29 @@
+import { z } from "zod";
+
+// Rooms can only live for one of these durations.
+export const TTL_OPTIONS_MINUTES = [15, 60, 360, 1440] as const;
+
+const displayName = z.string().trim().min(2).max(24);
+
+export const createRoomSchema = z.object({
+  name: z.string().trim().min(1).max(60),
+  ttlMinutes: z.coerce.number().refine((v) => (TTL_OPTIONS_MINUTES as readonly number[]).includes(v), {
+    message: `ttlMinutes must be one of ${TTL_OPTIONS_MINUTES.join(", ")}`,
+  }),
+  maxMembers: z.coerce.number().int().min(2).max(50).default(20),
+  password: z.string().min(4).max(64).optional(),
+});
+
+export const joinRoomSchema = z.object({
+  name: displayName,
+  password: z.string().max(64).optional(),
+  creatorToken: z.string().max(100).optional(),
+});
+
+export const sendMessageSchema = z.object({
+  clientMsgId: z.string().min(8).max(64),
+  text: z.string().trim().min(1).max(2000),
+});
+
+export type CreateRoomInput = z.infer<typeof createRoomSchema>;
+export type JoinRoomInput = z.infer<typeof joinRoomSchema>;

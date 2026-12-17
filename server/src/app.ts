@@ -3,13 +3,17 @@ import cors from "cors";
 import helmet from "helmet";
 import type { Redis } from "ioredis";
 import { allowedOrigins, type Config } from "./config.js";
+import { errorHandler } from "./middleware.js";
+import { createRoomRouter } from "./rooms/routes.js";
+import type { RoomStore } from "./rooms/store.js";
 
 interface Deps {
   config: Config;
   redis: Redis;
+  store: RoomStore;
 }
 
-export const createApp = ({ config, redis }: Deps) => {
+export const createApp = ({ config, redis, store }: Deps) => {
   const app = express();
 
   app.use(helmet());
@@ -23,6 +27,9 @@ export const createApp = ({ config, redis }: Deps) => {
     const redisOk = (await Promise.race([redis.ping().catch(() => null), timeout])) === "PONG";
     res.status(redisOk ? 200 : 503).json({ status: redisOk ? "ok" : "degraded", redis: redisOk ? "up" : "down" });
   });
+
+  app.use("/rooms", createRoomRouter(config, store));
+  app.use(errorHandler);
 
   return app;
 };
