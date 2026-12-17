@@ -86,6 +86,15 @@ GEMINI_API_KEY=... REDIS_URL=... MONGO_URL=... .venv/bin/python -m worker.main
 
 `GET /rooms/:id/export` returns the chat as a text file for people in the room: the saved messages joined with the newest ones still in Redis, edits applied, deleted messages left out.
 
+## Deploying on Render (free)
+
+`render.yaml` describes two services: `flashhuddle-api` (Node web service) and `flashhuddle` (static site). In Render choose New, Blueprint, and pick this repository. It asks for:
+
+- `REDIS_URL` and `MONGO_URL` for the API. MongoDB needs its own database name in the URL (`.../flashhuddle`), and Atlas must allow connections from Render.
+- `CLIENT_URL` for the API (the static site's address) and `VITE_API_URL` for the static site (the API's address). Render may add a suffix to the names, so copy the real addresses after the first deploy, then redeploy the static site.
+
+The free web service sleeps after 15 minutes without traffic. Rooms and queued jobs live in Redis, so they survive a restart; the first request after sleeping takes about a minute. Free instances share a monthly hour pool, so a second always-on service uses it up faster.
+
 ## Abuse protection
 
 - Every payload is checked with zod. Names and messages have control characters and Unicode direction overrides removed; names also get their spaces collapsed. The client renders text as plain text, so markup stays inert.
