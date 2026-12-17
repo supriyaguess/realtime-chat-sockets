@@ -21,16 +21,37 @@ export interface RoomInfo {
   memberCount: number;
 }
 
+export interface ReplyPreview {
+  id: string;
+  name: string;
+  text: string;
+}
+
 export interface ChatMessage {
   id: string;
   userId: string;
   name: string;
   text: string;
   ts: number;
+  replyTo?: ReplyPreview;
+  edited?: boolean;
+  deleted?: boolean;
+  // emoji -> ids of the people who used it
+  reactions?: Record<string, string[]>;
 }
 
+export interface Member {
+  userId: string;
+  name: string;
+  role: Role;
+}
+
+export type EditResult =
+  | { ok: true; text: string; editedAt: number }
+  | { ok: false; reason: "not_found" | "forbidden" | "deleted" };
+
 export type JoinResult =
-  | { ok: true; role: Role; userId: string; name: string; expiresAt: number }
+  | { ok: true; role: Role; userId: string; name: string; expiresAt: number; isNew: boolean }
   | { ok: false; reason: "not_found" | "locked" | "full" | "name_taken" | "bad_password" };
 
 const keys = (id: string) => ({
@@ -38,7 +59,19 @@ const keys = (id: string) => ({
   members: `room:${id}:members`,
   names: `room:${id}:names`,
   msgs: `room:${id}:msgs`,
+  // edits and deletions, as an overlay on the append-only stream
+  mods: `room:${id}:mods`,
+  // "<messageId>:<userId>" -> emoji
+  reacts: `room:${id}:reacts`,
+  // userId -> number of open connections
+  online: `room:${id}:online`,
 });
+
+// Every per-room key except the room hash itself.
+const dataKeys = (id: string) => {
+  const k = keys(id);
+  return [k.members, k.names, k.msgs, k.mods, k.reacts, k.online];
+};
 
 // Adds a member in one atomic step: the capacity check, the name check and the
 // insert can't be interleaved with another join. Returns a status code.
@@ -139,7 +172,7 @@ export class RoomStore {
     if (code === -4) return { ok: false, reason: "name_taken" };
     // a returning member keeps the name they first joined with
     const name = code === 0 ? ((await this.memberName(id, userId)) ?? args.name) : args.name;
-    return { ok: true, role, userId, name, expiresAt };
+    return { ok: true, role, userId, name, expiresAt, isNew: code === 1 };
   }
 
   // Adds time to a room, up to the overall cap. Returns the old and new expiry.
@@ -153,21 +186,18 @@ export class RoomStore {
     if (expiresAt <= previous) return { ok: false, reason: "max_reached" };
 
     const keepUntil = expiresAt + GRACE_MS;
-    await this.redis
+    const tx = this.redis
       .multi()
       .hset(k.room, "expiresAt", String(expiresAt))
-      .pexpireat(k.room, keepUntil)
-      .pexpireat(k.members, keepUntil)
-      .pexpireat(k.names, keepUntil)
-      .pexpireat(k.msgs, keepUntil)
-      .exec();
+      .pexpireat(k.room, keepUntil);
+    for (const key of dataKeys(id)) tx.pexpireat(key, keepUntil);
+    await tx.exec();
     return { ok: true, previous, expiresAt };
   }
 
   // Removes everything stored for a room once it has closed.
   async destroy(id: string): Promise<void> {
-    const k = keys(id);
-    await this.redis.del(k.room, k.members, k.names, k.msgs);
+    await this.redis.del(keys(id).room, ...dataKeys(id));
   }
 
   async isMember(id: string, userId: string): Promise<boolean> {
@@ -179,9 +209,16 @@ export class RoomStore {
     return raw ? (JSON.parse(raw) as { name: string }).name : null;
   }
 
+  // Keeps a per-room key alive exactly as long as the room.
+  private async keepAlive(id: string, ...targets: string[]) {
+    const expiresAt = Number(await this.redis.hget(keys(id).room, "expiresAt"));
+    if (!expiresAt) return;
+    await Promise.all(targets.map((key) => this.redis.pexpireat(key, expiresAt + GRACE_MS)));
+  }
+
   // Appends a message. A retry with the same clientMsgId returns the original
   // message id instead of creating a duplicate.
-  async addMessage(id: string, msg: { userId: string; name: string; text: string; clientMsgId: string }): Promise<{ message: ChatMessage; duplicate: boolean }> {
+  async addMessage(id: string, msg: { userId: string; name: string; text: string; clientMsgId: string; replyTo?: string }): Promise<{ message: ChatMessage; duplicate: boolean }> {
     const k = keys(id);
     const ts = Date.now();
     const dedupeKey = `${k.room}:dedupe:${msg.clientMsgId}`;
@@ -192,28 +229,147 @@ export class RoomStore {
       return { message: { id: existingId ?? "", userId: msg.userId, name: msg.name, text: msg.text, ts }, duplicate: true };
     }
 
-    const msgId = (await this.redis.xadd(
-      k.msgs, "MAXLEN", "~", STREAM_MAX_LEN, "*",
-      "userId", msg.userId, "name", msg.name, "text", msg.text, "ts", String(ts),
-    )) as string;
+    // keep a small copy of the replied-to message, so the reply reads well on its own
+    const parent = msg.replyTo ? await this.getMessage(id, msg.replyTo) : null;
+    const replyTo: ReplyPreview | undefined = parent && !parent.deleted ? { id: parent.id, name: parent.name, text: parent.text.slice(0, 120) } : undefined;
+
+    const fields = ["userId", msg.userId, "name", msg.name, "text", msg.text, "ts", String(ts)];
+    if (replyTo) fields.push("replyId", replyTo.id, "replyName", replyTo.name, "replyText", replyTo.text);
+
+    const msgId = (await this.redis.xadd(k.msgs, "MAXLEN", "~", STREAM_MAX_LEN, "*", ...fields)) as string;
     await this.redis.set(dedupeKey, msgId, "EX", DEDUPE_SECONDS);
+    await this.keepAlive(id, k.msgs);
 
-    const expiresAt = Number(await this.redis.hget(k.room, "expiresAt"));
-    if (expiresAt) await this.redis.pexpireat(k.msgs, expiresAt + GRACE_MS);
-
-    return { message: { id: msgId, userId: msg.userId, name: msg.name, text: msg.text, ts }, duplicate: false };
+    return { message: { id: msgId, userId: msg.userId, name: msg.name, text: msg.text, ts, ...(replyTo && { replyTo }) }, duplicate: false };
   }
 
-  // Most recent messages, oldest first.
-  async history(id: string, limit = 50): Promise<ChatMessage[]> {
-    const rows = await this.redis.xrevrange(keys(id).msgs, "+", "-", "COUNT", limit);
-    return rows.reverse().map(([msgId, fields]) => {
-      const f: Record<string, string> = {};
-      for (let i = 0; i < fields.length; i += 2) f[fields[i] as string] = fields[i + 1] as string;
-      return { id: msgId, userId: f.userId ?? "", name: f.name ?? "", text: f.text ?? "", ts: Number(f.ts) };
+  async getMessage(id: string, msgId: string): Promise<ChatMessage | null> {
+    const rows = await this.redis.xrange(keys(id).msgs, msgId, msgId);
+    const row = rows[0];
+    if (!row) return null;
+    const [message] = await this.withOverlay(id, [parseEntry(row)]);
+    return message ?? null;
+  }
+
+  // Edits the text of your own message.
+  async editMessage(id: string, userId: string, msgId: string, text: string): Promise<EditResult> {
+    const msg = await this.getMessage(id, msgId);
+    if (!msg) return { ok: false, reason: "not_found" };
+    if (msg.userId !== userId) return { ok: false, reason: "forbidden" };
+    if (msg.deleted) return { ok: false, reason: "deleted" };
+
+    const editedAt = Date.now();
+    const k = keys(id);
+    await this.redis.hset(k.mods, msgId, JSON.stringify({ text, editedAt }));
+    await this.keepAlive(id, k.mods);
+    return { ok: true, text, editedAt };
+  }
+
+  // The author can delete their message; the host can delete anyone's.
+  async deleteMessage(id: string, actor: { userId: string; role: Role }, msgId: string): Promise<{ ok: true } | { ok: false; reason: "not_found" | "forbidden" }> {
+    const msg = await this.getMessage(id, msgId);
+    if (!msg) return { ok: false, reason: "not_found" };
+    if (msg.userId !== actor.userId && actor.role !== "creator") return { ok: false, reason: "forbidden" };
+
+    const k = keys(id);
+    await this.redis.multi().hset(k.mods, msgId, JSON.stringify({ deleted: true })).hdel(k.reacts, ...(await this.reactionFields(id, msgId))).exec();
+    await this.keepAlive(id, k.mods);
+    return { ok: true };
+  }
+
+  private async reactionFields(id: string, msgId: string): Promise<string[]> {
+    const all = await this.redis.hkeys(keys(id).reacts);
+    const mine = all.filter((f) => f.startsWith(`${msgId}:`));
+    // HDEL needs at least one field, a dummy one is harmless
+    return mine.length ? mine : [`${msgId}:none`];
+  }
+
+  // One reaction per person per message. Passing null removes it.
+  async setReaction(id: string, userId: string, msgId: string, emoji: string | null): Promise<Record<string, string[]> | null> {
+    const msg = await this.getMessage(id, msgId);
+    if (!msg || msg.deleted) return null;
+
+    const k = keys(id);
+    if (emoji) await this.redis.hset(k.reacts, `${msgId}:${userId}`, emoji);
+    else await this.redis.hdel(k.reacts, `${msgId}:${userId}`);
+    await this.keepAlive(id, k.reacts);
+
+    const [message] = await this.withOverlay(id, [msg]);
+    return message?.reactions ?? {};
+  }
+
+  // Applies edits, deletions and reactions to messages read from the stream.
+  private async withOverlay(id: string, messages: ChatMessage[]): Promise<ChatMessage[]> {
+    if (!messages.length) return messages;
+    const k = keys(id);
+    const [mods, reacts] = await Promise.all([this.redis.hmget(k.mods, ...messages.map((m) => m.id)), this.redis.hgetall(k.reacts)]);
+
+    const byMessage = new Map<string, Record<string, string[]>>();
+    for (const [field, emoji] of Object.entries(reacts)) {
+      const [msgId, userId] = field.split(":") as [string, string];
+      const groups = byMessage.get(msgId) ?? {};
+      (groups[emoji] ??= []).push(userId);
+      byMessage.set(msgId, groups);
+    }
+
+    return messages.map((m, i) => {
+      const mod = mods[i] ? (JSON.parse(mods[i] as string) as { text?: string; editedAt?: number; deleted?: boolean }) : null;
+      const reactions = byMessage.get(m.id);
+      if (mod?.deleted) return { ...m, text: "", deleted: true, replyTo: undefined };
+      return { ...m, ...(mod?.text !== undefined && { text: mod.text, edited: true }), ...(reactions && { reactions }) };
     });
   }
+
+  // Recent messages, oldest first. With `afterId` it returns what came after that message instead.
+  async history(id: string, opts: { limit?: number; afterId?: string } = {}): Promise<ChatMessage[]> {
+    const k = keys(id);
+    const rows = opts.afterId
+      ? await this.redis.xrange(k.msgs, `(${opts.afterId}`, "+", "COUNT", opts.limit ?? 500)
+      : (await this.redis.xrevrange(k.msgs, "+", "-", "COUNT", opts.limit ?? 50)).reverse();
+    return this.withOverlay(id, rows.map(parseEntry));
+  }
+
+  async members(id: string): Promise<Member[]> {
+    const raw = await this.redis.hgetall(keys(id).members);
+    return Object.entries(raw).map(([userId, json]) => {
+      const m = JSON.parse(json) as { name: string; role: Role };
+      return { userId, name: m.name, role: m.role };
+    });
+  }
+
+  // Presence counts open connections per person, so two tabs don't look like two joins.
+  async connected(id: string, userId: string): Promise<number> {
+    const count = await this.redis.hincrby(keys(id).online, userId, 1);
+    await this.keepAlive(id, keys(id).online);
+    return count;
+  }
+
+  async disconnected(id: string, userId: string): Promise<number> {
+    const k = keys(id).online;
+    const count = await this.redis.hincrby(k, userId, -1);
+    if (count <= 0) await this.redis.hdel(k, userId);
+    return Math.max(0, count);
+  }
+
+  async online(id: string): Promise<string[]> {
+    return this.redis.hkeys(keys(id).online);
+  }
 }
+
+type StreamEntry = [string, string[]];
+
+const parseEntry = ([msgId, fields]: StreamEntry): ChatMessage => {
+  const f: Record<string, string> = {};
+  for (let i = 0; i < fields.length; i += 2) f[fields[i] as string] = fields[i + 1] as string;
+  return {
+    id: msgId,
+    userId: f.userId ?? "",
+    name: f.name ?? "",
+    text: f.text ?? "",
+    ts: Number(f.ts),
+    ...(f.replyId && { replyTo: { id: f.replyId, name: f.replyName ?? "", text: f.replyText ?? "" } }),
+  };
+};
 
 interface JoinCommand {
   joinRoom(...args: (string | number)[]): Promise<number>;

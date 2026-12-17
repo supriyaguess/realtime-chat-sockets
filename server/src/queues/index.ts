@@ -11,6 +11,15 @@ export interface PersistJob {
   expiresAt: number;
 }
 
+// Edit or delete of a message that may already be saved.
+export interface ModifyJob {
+  roomId: string;
+  msgId: string;
+  text?: string;
+  deleted?: boolean;
+  expiresAt: number;
+}
+
 export type LifecycleJob =
   | { kind: "warn"; roomId: string; expiresAt: number; minutesLeft: number }
   | { kind: "expire"; roomId: string; expiresAt: number };
@@ -22,7 +31,7 @@ export interface QueueOptions {
 
 export const createQueues = (redis: Redis, { backoffMs = 1000 }: QueueOptions = {}) => {
   // BullMQ keeps blocking connections, so each queue gets its own
-  const history = new Queue<PersistJob>(HISTORY_QUEUE, {
+  const history = new Queue<PersistJob | ModifyJob>(HISTORY_QUEUE, {
     connection: redis.duplicate(),
     defaultJobOptions: {
       attempts: 8,
@@ -39,6 +48,9 @@ export const createQueues = (redis: Redis, { backoffMs = 1000 }: QueueOptions = 
 
   // BullMQ ids may not contain ":" and must be unique per message
   const persistMessage = (job: PersistJob) => history.add("persist", job, { jobId: `${job.roomId}_${job.message.id}` });
+
+  // no job id: every edit is its own change and they must run in order
+  const modifyMessage = (job: ModifyJob) => history.add("modify", job);
 
   const WARN_AT_MINUTES = [5, 1];
   const lifecycleIds = (roomId: string, expiresAt: number) => [
@@ -64,6 +76,7 @@ export const createQueues = (redis: Redis, { backoffMs = 1000 }: QueueOptions = 
     history,
     lifecycle,
     persistMessage,
+    modifyMessage,
     scheduleLifecycle,
     cancelLifecycle,
     close: async () => {

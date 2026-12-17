@@ -5,7 +5,7 @@ import type { HistoryDb } from "../history/mongo.js";
 import { RETENTION_AFTER_EXPIRY_MS } from "../history/mongo.js";
 import { logger } from "../logger.js";
 import type { RoomStore } from "../rooms/store.js";
-import { HISTORY_QUEUE, LIFECYCLE_QUEUE, type LifecycleJob, type PersistJob } from "./index.js";
+import { HISTORY_QUEUE, LIFECYCLE_QUEUE, type LifecycleJob, type ModifyJob, type PersistJob } from "./index.js";
 
 export const roomChannel = (roomId: string) => `room:${roomId}`;
 
@@ -16,6 +16,10 @@ export const persistMessage = (db: Pick<HistoryDb, "save">) => async (job: Persi
     roomId: job.roomId,
     expireAt: new Date(job.expiresAt + RETENTION_AFTER_EXPIRY_MS),
   });
+};
+
+export const modifyMessage = (db: Pick<HistoryDb, "modify">) => async (job: ModifyJob) => {
+  await db.modify(job.roomId, job.msgId, { text: job.text, deleted: job.deleted });
 };
 
 // Handles the timed jobs of a room: warnings and the final close.
@@ -37,7 +41,7 @@ export const handleLifecycle = (io: Server, store: RoomStore) => async (job: Lif
 };
 
 export const startWorkers = (redis: Redis, deps: { io: Server; store: RoomStore; db: HistoryDb }) => {
-  const history = new Worker<PersistJob>(HISTORY_QUEUE, (job) => persistMessage(deps.db)(job.data), {
+  const history = new Worker<PersistJob | ModifyJob>(HISTORY_QUEUE, (job) => (job.name === "modify" ? modifyMessage(deps.db)(job.data as ModifyJob) : persistMessage(deps.db)(job.data as PersistJob)), {
     connection: redis.duplicate(),
     concurrency: 5,
   });

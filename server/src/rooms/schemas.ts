@@ -27,7 +27,25 @@ export const joinRoomSchema = z.object({
 export const sendMessageSchema = z.object({
   clientMsgId: z.string().min(8).max(64),
   text: z.string().trim().min(1).max(2000),
+  replyTo: z.string().min(3).max(40).optional(),
 });
+
+export const editMessageSchema = z.object({
+  id: z.string().min(3).max(40),
+  text: z.string().trim().min(1).max(2000),
+});
+
+export const deleteMessageSchema = z.object({ id: z.string().min(3).max(40) });
+
+export const REACTION_EMOJIS = ["👍", "❤️", "😂", "😮", "😢", "🙏"] as const;
+
+export const reactionSchema = z.object({
+  id: z.string().min(3).max(40),
+  // null removes your reaction
+  emoji: z.enum(REACTION_EMOJIS).nullable(),
+});
+
+export const typingSchema = z.object({ typing: z.boolean() });
 
 export const extendRoomSchema = z.object({
   minutes: z.coerce.number().refine((v) => (EXTEND_OPTIONS_MINUTES as readonly number[]).includes(v), {

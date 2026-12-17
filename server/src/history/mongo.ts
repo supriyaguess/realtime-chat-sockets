@@ -43,6 +43,15 @@ export class HistoryDb {
     await col.updateOne({ roomId: msg.roomId, id: msg.id }, { $setOnInsert: msg }, { upsert: true });
   }
 
+  // Applies an edit or delete. If the message isn't saved yet this throws, so the
+  // queue retries after the original write has gone through.
+  async modify(roomId: string, id: string, patch: { text?: string; deleted?: boolean }): Promise<void> {
+    const col = await this.messages();
+    const set = patch.deleted ? { text: "", deleted: true } : { text: patch.text ?? "", edited: true };
+    const res = await col.updateOne({ roomId, id }, { $set: set });
+    if (res.matchedCount === 0) throw new Error("message not saved yet");
+  }
+
   async list(roomId: string, opts: { before?: number; limit?: number } = {}): Promise<ChatMessage[]> {
     const col = await this.messages();
     const filter = opts.before ? { roomId, ts: { $lt: opts.before } } : { roomId };

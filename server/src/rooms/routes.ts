@@ -49,6 +49,12 @@ export const createRoomRouter = ({ config, store, queues, io }: Deps) => {
     const result = await store.join(roomId, { ...req.body, existingUserId });
     if (!result.ok) throw JOIN_ERRORS[result.reason];
 
+    // tell the people already in the room about a new member (a returning one isn't news)
+    if (result.isNew) {
+      const room = await store.get(roomId);
+      io.to(roomChannel(roomId)).emit("member:joined", { userId: result.userId, name: result.name, memberCount: room?.memberCount });
+    }
+
     const token = signSession(config.JWT_SECRET, { userId: result.userId, name: result.name, roomId, role: result.role }, Date.now() + MAX_ROOM_MINUTES * 60_000);
     res.json({ token, userId: result.userId, name: result.name, role: result.role, expiresAt: result.expiresAt });
   });
