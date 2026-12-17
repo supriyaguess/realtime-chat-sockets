@@ -18,7 +18,7 @@ name. When the time is up the room closes and its history is deleted.
 
 ```
 server/      realtime gateway and REST API
-client/      web app (added in a later step)
+client/      React web app (Vite, Tailwind)
 worker-py/   Python worker (added in a later step)
 ```
 
@@ -31,6 +31,12 @@ cp .env.example .env          # set JWT_SECRET
 npm install
 npm run dev                   # http://localhost:4000/health
 npm test
+
+# in another terminal
+cd client
+cp .env.example .env          # VITE_API_URL points at the server
+npm install
+npm run dev                   # http://localhost:5173
 ```
 
 ## API
@@ -56,5 +62,5 @@ Joining runs as a single Lua script, so the member limit and the unique-name rul
 
 - [x] Project structure, config validation, health check, Docker services
 - [x] Rooms, join tokens, realtime messages
-- [ ] Web UI
+- [x] Web UI: create form, join page, live chat, countdown, invite link and QR, light and dark theme, mobile layout
 - [ ] Queue-based history, room expiry, AI summaries
