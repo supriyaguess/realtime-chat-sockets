@@ -1,13 +1,13 @@
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode } from "react";
 
 export const inputClass =
-  "w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base outline-none transition placeholder:text-slate-400 focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/15 dark:border-slate-700 dark:bg-slate-900 dark:placeholder:text-slate-500";
+  "w-full rounded-2xl border-[1.5px] border-edge/40 bg-surface px-4 py-3 text-base text-ink outline-none transition placeholder:text-muted/70 focus:border-edge focus:ring-4 focus:ring-accent/25";
 
 export const Field = ({ label, hint, children }: { label: string; hint?: string; children: ReactNode }) => (
   <label className="block">
-    <span className="mb-1.5 block text-sm font-medium text-slate-700 dark:text-slate-300">{label}</span>
+    <span className="mb-1.5 block text-sm font-semibold">{label}</span>
     {children}
-    {hint && <span className="mt-1 block text-xs text-slate-500 dark:text-slate-400">{hint}</span>}
+    {hint && <span className="mt-1.5 block text-[13px] text-muted">{hint}</span>}
   </label>
 );
 
@@ -17,21 +17,34 @@ export const Button = ({ loading, children, className = "", ...rest }: ButtonHTM
   <button
     {...rest}
     disabled={rest.disabled || loading}
-    className={`inline-flex items-center justify-center gap-2 rounded-xl bg-emerald-600 px-4 py-3 font-semibold text-white shadow-sm transition hover:bg-emerald-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-600 disabled:cursor-not-allowed disabled:opacity-60 ${className}`}
+    className={`inline-flex items-center justify-center gap-2 rounded-full border-[1.5px] border-edge bg-accent px-6 py-3 font-semibold text-accent-ink transition hover:brightness-105 active:translate-y-px focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ink disabled:cursor-not-allowed disabled:opacity-50 ${className}`}
   >
-    {loading && <span className="size-4 animate-spin rounded-full border-2 border-white/40 border-t-white" aria-hidden />}
+    {loading && <span className="size-4 animate-spin rounded-full border-2 border-accent-ink/30 border-t-accent-ink" aria-hidden />}
     {children}
   </button>
 );
 
+export const GhostButton = ({ className = "", ...rest }: ButtonHTMLAttributes<HTMLButtonElement>) => (
+  <button
+    {...rest}
+    className={`inline-flex items-center justify-center gap-2 rounded-full border-[1.5px] border-edge/50 px-5 py-2.5 text-sm font-semibold transition hover:border-edge hover:bg-paper-deep ${className}`}
+  />
+);
+
 export const ErrorText = ({ children }: { children: ReactNode }) =>
-  children ? <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/50 dark:text-red-300">{children}</p> : null;
+  children ? <p role="alert" className="rounded-2xl border-[1.5px] border-alarm/40 bg-alarm/10 px-4 py-2.5 text-sm text-alarm">{children}</p> : null;
 
 export const Spinner = ({ label }: { label?: string }) => (
   <div className="grid h-full place-items-center p-8" role="status">
-    <div className="flex flex-col items-center gap-3 text-slate-500 dark:text-slate-400">
-      <span className="size-8 animate-spin rounded-full border-2 border-slate-300 border-t-emerald-600 dark:border-slate-700 dark:border-t-emerald-500" />
+    <div className="flex flex-col items-center gap-3 text-muted">
+      <span className="size-8 animate-spin rounded-full border-[3px] border-line border-t-accent" />
       {label && <span className="text-sm">{label}</span>}
     </div>
   </div>
 );
+
+// Round, outlined icon button used in headers and dialogs.
+export const iconButton = "grid size-10 place-items-center rounded-full text-ink transition hover:bg-paper-deep";
+
+export const dialogClass =
+  "m-auto w-[min(92vw,24rem)] rounded-[28px] border-[1.5px] border-edge bg-surface p-0 text-ink backdrop:bg-ink/50";

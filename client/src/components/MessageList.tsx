@@ -53,16 +53,16 @@ export const MessageList = ({ items, myUserId, isHost, onRetry, onReply, onEdit,
 
   return (
     <div className="relative min-h-0 flex-1">
-      <div ref={scroller} onScroll={onScroll} role="log" aria-live="polite" aria-label="Messages" className="chat-bg h-full overflow-y-auto px-3 py-4 sm:px-6">
+      <div ref={scroller} onScroll={onScroll} role="log" aria-live="polite" aria-label="Messages" className="h-full overflow-y-auto bg-paper-deep px-3 py-4 sm:px-6">
         {rows.length === 0 && (
-          <p className="mx-auto mt-10 max-w-xs rounded-xl bg-white/80 px-4 py-3 text-center text-sm text-slate-600 shadow-sm dark:bg-slate-900/80 dark:text-slate-300">
+          <p className="mx-auto mt-10 max-w-xs rounded-3xl border-[1.5px] border-dashed border-edge/40 px-5 py-4 text-center text-sm text-muted">
             No messages yet. Say hello, and share the invite link to bring people in.
           </p>
         )}
         <div className="mx-auto flex max-w-3xl flex-col">
           {rows.map(({ item, startsGroup }) =>
             item.kind === "system" ? (
-              <div key={item.key} className="my-2 self-center rounded-full bg-white/80 px-3 py-1 text-xs text-slate-600 shadow-sm dark:bg-slate-800/80 dark:text-slate-300">{item.text}</div>
+              <div key={item.key} className="my-3 self-center px-3 py-1 text-[13px] text-muted">{item.text}</div>
             ) : (
               <Bubble
                 key={item.key}
@@ -85,7 +85,7 @@ export const MessageList = ({ items, myUserId, isHost, onRetry, onReply, onEdit,
       </div>
 
       {unseen > 0 && (
-        <button type="button" onClick={() => scrollToBottom(true)} className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-emerald-600 px-3.5 py-1.5 text-sm font-medium text-white shadow-lg hover:bg-emerald-700">
+        <button type="button" onClick={() => scrollToBottom(true)} className="absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full border-[1.5px] border-edge bg-accent px-4 py-1.5 text-sm font-semibold text-accent-ink hover:brightness-105">
           {unseen} new {unseen === 1 ? "message" : "messages"} ↓
         </button>
       )}
@@ -108,7 +108,7 @@ interface BubbleProps {
   onReact: (emoji: string | null) => void;
 }
 
-const actionButton = "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-700";
+const actionButton = "inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-xs font-semibold hover:bg-paper-deep";
 
 const Bubble = ({ item, mine, myUserId, canDelete, startsGroup, selected, onSelect, onRetry, onReply, onEdit, onDelete, onReact }: BubbleProps) => {
   const { message, status } = item;
@@ -119,37 +119,38 @@ const Bubble = ({ item, mine, myUserId, canDelete, startsGroup, selected, onSele
     <div className={`flex flex-col ${mine ? "items-end" : "items-start"} ${startsGroup ? "mt-2.5" : "mt-0.5"}`}>
       <div
         onClick={() => sent && !message.deleted && onSelect()}
-        className={`max-w-[85%] rounded-2xl px-3 py-1.5 shadow-sm sm:max-w-[70%] ${sent && !message.deleted ? "cursor-pointer" : ""} ${
-          mine ? "rounded-br-md bg-emerald-600 text-white dark:bg-emerald-700" : "rounded-bl-md bg-white text-slate-900 dark:bg-slate-800 dark:text-slate-100"
+        className={`max-w-[85%] rounded-[20px] px-3.5 py-2 sm:max-w-[70%] ${sent && !message.deleted ? "cursor-pointer" : ""} ${
+          mine ? "rounded-br-md bg-accent text-accent-ink" : "rounded-bl-md border border-line bg-surface text-ink"
         } ${status === "sending" ? "opacity-70" : ""}`}
       >
-        {!mine && startsGroup && <p className="sender-name text-[13px] font-semibold leading-tight" style={{ "--hue": hueFor(message.userId) } as CSSProperties}>{message.name}</p>}
+        {!mine && startsGroup && <p className="sender-name text-[13px] font-bold leading-tight" style={{ "--hue": hueFor(message.userId) } as CSSProperties}>{message.name}</p>}
 
         {message.replyTo && (
-          <div className={`mb-1 mt-0.5 rounded-lg border-l-4 px-2 py-1 text-xs ${mine ? "border-emerald-200 bg-emerald-700/50 dark:bg-emerald-800/60" : "border-emerald-500 bg-slate-100 dark:bg-slate-700/60"}`}>
+          <div className={`mb-1 mt-0.5 rounded-lg border-l-4 px-2 py-1 text-xs ${mine ? "border-accent-ink/60 bg-accent-ink/10" : "border-accent bg-paper-deep"}`}>
             <p className="font-semibold">{message.replyTo.name}</p>
             <p className="line-clamp-2 break-words opacity-80">{message.replyTo.text}</p>
           </div>
         )}
 
         {/* text is rendered as a React text node, so any markup in it stays inert */}
-        {message.deleted ? (
-          <p className="text-[15px] italic opacity-70">This message was deleted</p>
-        ) : (
-          <p className="whitespace-pre-wrap break-words text-[15px] leading-snug">{message.text}</p>
-        )}
-
-        <p className={`mt-0.5 flex items-center justify-end gap-1 text-[11px] ${mine ? "text-emerald-100" : "text-slate-400"}`}>
-          {message.edited && !message.deleted && <span>edited</span>}
-          {status === "sending" && <ClockIcon width={11} height={11} aria-label="Sending" />}
-          {status === "failed" ? (
-            <button type="button" onClick={(e) => { e.stopPropagation(); item.clientMsgId && onRetry(item.clientMsgId); }} className="inline-flex items-center gap-1 font-medium text-red-100 underline">
-              <AlertIcon width={11} height={11} /> Not sent. Retry
-            </button>
+        <div className="flex flex-wrap items-end justify-end gap-x-3">
+          {message.deleted ? (
+            <p className="text-[15px] italic opacity-70">This message was deleted</p>
           ) : (
-            formatClock(message.ts)
+            <p className="min-w-0 whitespace-pre-wrap break-words text-[15px] leading-snug">{message.text}</p>
           )}
-        </p>
+          <p className={`ml-auto flex shrink-0 items-center gap-1 pt-1 text-[11px] leading-none ${mine ? "text-accent-ink/70" : "text-muted"}`}>
+            {message.edited && !message.deleted && <span>edited</span>}
+            {status === "sending" && <ClockIcon width={11} height={11} aria-label="Sending" />}
+            {status === "failed" ? (
+              <button type="button" onClick={(e) => { e.stopPropagation(); item.clientMsgId && onRetry(item.clientMsgId); }} className="inline-flex items-center gap-1 font-semibold text-alarm underline">
+                <AlertIcon width={11} height={11} /> Not sent. Retry
+              </button>
+            ) : (
+              formatClock(message.ts)
+            )}
+          </p>
+        </div>
       </div>
 
       {message.reactions && Object.keys(message.reactions).length > 0 && (
@@ -160,7 +161,7 @@ const Bubble = ({ item, mine, myUserId, canDelete, startsGroup, selected, onSele
               type="button"
               onClick={() => onReact(ids.includes(myUserId) ? null : emoji)}
               aria-label={`${emoji} ${ids.length}`}
-              className={`rounded-full border px-1.5 py-0.5 text-xs shadow-sm ${ids.includes(myUserId) ? "border-emerald-500 bg-emerald-50 dark:bg-emerald-950" : "border-slate-200 bg-white dark:border-slate-700 dark:bg-slate-800"}`}
+              className={`rounded-full border-[1.5px] px-2 py-0.5 text-xs ${ids.includes(myUserId) ? "border-accent bg-accent-soft" : "border-line bg-surface"}`}
             >
               {emoji} {ids.length}
             </button>
@@ -169,14 +170,14 @@ const Bubble = ({ item, mine, myUserId, canDelete, startsGroup, selected, onSele
       )}
 
       {selected && (
-        <div className="mt-1 flex flex-wrap items-center gap-0.5 rounded-full border border-slate-200 bg-white px-1.5 py-1 shadow-md dark:border-slate-700 dark:bg-slate-800" role="toolbar" aria-label="Message actions">
+        <div className="mt-1.5 flex flex-wrap items-center gap-0.5 rounded-full border-[1.5px] border-edge bg-surface px-1.5 py-1" role="toolbar" aria-label="Message actions">
           {REACTIONS.map((emoji) => (
-            <button key={emoji} type="button" onClick={() => onReact(myReaction === emoji ? null : emoji)} aria-label={`React ${emoji}`} className={`rounded-full px-1.5 py-0.5 text-lg hover:bg-slate-100 dark:hover:bg-slate-700 ${myReaction === emoji ? "bg-emerald-100 dark:bg-emerald-900" : ""}`}>{emoji}</button>
+            <button key={emoji} type="button" onClick={() => onReact(myReaction === emoji ? null : emoji)} aria-label={`React ${emoji}`} className={`rounded-full px-1.5 py-0.5 text-lg hover:bg-paper-deep ${myReaction === emoji ? "bg-accent-soft" : ""}`}>{emoji}</button>
           ))}
-          <span className="mx-1 h-5 w-px bg-slate-200 dark:bg-slate-700" />
+          <span className="mx-1 h-5 w-px bg-line" />
           <button type="button" onClick={onReply} className={actionButton}><ReplyIcon width={14} height={14} />Reply</button>
           {mine && <button type="button" onClick={onEdit} className={actionButton}><EditIcon width={14} height={14} />Edit</button>}
-          {canDelete && <button type="button" onClick={onDelete} className={`${actionButton} !text-red-600 dark:!text-red-400`}><TrashIcon width={14} height={14} />Delete</button>}
+          {canDelete && <button type="button" onClick={onDelete} className={`${actionButton} !text-alarm`}><TrashIcon width={14} height={14} />Delete</button>}
         </div>
       )}
     </div>

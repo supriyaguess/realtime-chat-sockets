@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { downloadTranscript, type Summary } from "../lib/api";
 import { CloseIcon, DownloadIcon, SparkleIcon } from "./Icons";
-import { Button, ErrorText } from "./ui";
+import { Button, ErrorText, dialogClass, iconButton } from "./ui";
 
 interface Props {
   open: boolean;
@@ -50,15 +50,15 @@ export const RecapDialog = ({ open, onClose, roomId, token, summaryEnabled, summ
       ref={ref}
       onClose={onClose}
       onClick={(e) => e.target === ref.current && onClose()}
-      className="m-auto w-[min(92vw,26rem)] rounded-2xl border border-slate-200 bg-white p-0 text-slate-900 shadow-xl backdrop:bg-slate-950/50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100"
+      className={dialogClass}
     >
       <div className="p-5">
         <div className="flex items-start justify-between gap-3">
           <div>
-            <h2 className="text-lg font-semibold">Recap</h2>
-            <p className="text-sm text-slate-500 dark:text-slate-400">Keep a copy before the room disappears.</p>
+            <h2 className="font-display text-2xl font-extrabold tracking-tight">Recap</h2>
+            <p className="mt-1 text-sm text-muted">Keep a copy before the room disappears.</p>
           </div>
-          <button type="button" onClick={onClose} aria-label="Close" className="rounded-full p-1.5 text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"><CloseIcon width={18} height={18} /></button>
+          <button type="button" onClick={onClose} aria-label="Close" className={iconButton}><CloseIcon width={18} height={18} /></button>
         </div>
 
         <Button type="button" onClick={exportChat} loading={exporting} className="mt-4 w-full">
@@ -67,19 +67,19 @@ export const RecapDialog = ({ open, onClose, roomId, token, summaryEnabled, summ
         {exportError && <div className="mt-2"><ErrorText>{exportError}</ErrorText></div>}
 
         {summaryEnabled && (
-          <section className="mt-6 border-t border-slate-200 pt-5 dark:border-slate-800" aria-label="AI summary">
-            <h3 className="flex items-center gap-2 font-semibold"><SparkleIcon width={16} height={16} className="text-violet-500" />AI summary</h3>
+          <section className="mt-6 border-t border-line pt-5" aria-label="AI summary">
+            <h3 className="flex items-center gap-2 font-display text-lg font-bold"><SparkleIcon width={16} height={16} className="text-accent" />AI summary</h3>
             {summary && (
-              <div className="mt-3 whitespace-pre-wrap rounded-xl bg-violet-50 p-3 text-sm leading-relaxed dark:bg-violet-950/40">
+              <div className="mt-3 whitespace-pre-wrap rounded-2xl border-[1.5px] border-edge/30 bg-accent-soft p-4 text-sm leading-relaxed">
                 {summary.text}
-                <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">Based on {summary.messageCount} messages</p>
+                <p className="mt-2 text-[13px] text-muted">Based on {summary.messageCount} messages</p>
               </div>
             )}
             {state === "failed" && error && <div className="mt-3"><ErrorText>{error}</ErrorText></div>}
-            <Button type="button" onClick={onSummarize} loading={state === "working"} className="mt-3 w-full !bg-violet-600 hover:!bg-violet-700">
+            <Button type="button" onClick={onSummarize} loading={state === "working"} className="mt-3 w-full">
               {summary ? "Summarise again" : "Summarise this chat"}
             </Button>
-            <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+            <p className="mt-2 text-[13px] text-muted">
               The messages are sent to Google Gemini to write the summary. Names are replaced by labels first. On the free plan Google may use the text to improve its products, so don't use this for private chats.
             </p>
           </section>

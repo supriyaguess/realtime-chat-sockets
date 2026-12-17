@@ -58,17 +58,17 @@ export const Composer = ({ onSend, onTyping, disabled, replyTo, editing, onCance
   const banner = editing ? { icon: <EditIcon width={14} height={14} />, title: "Editing message", body: editing.text } : replyTo ? { icon: <ReplyIcon width={14} height={14} />, title: `Replying to ${replyTo.name}`, body: replyTo.text } : null;
 
   return (
-    <div className="border-t border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900">
-      <p className="h-5 px-4 pt-1 text-xs italic text-slate-500 dark:text-slate-400" aria-live="polite">{typingNames.length > 0 && typingText(typingNames)}</p>
+    <div className="border-t border-line bg-paper">
+      <p className="h-6 px-5 pt-1 text-[13px] italic text-muted" aria-live="polite">{typingNames.length > 0 && typingText(typingNames)}</p>
 
       {banner && (
-        <div className="mx-3 mb-1 flex items-center gap-2 rounded-lg border-l-4 border-emerald-500 bg-slate-100 px-3 py-1.5 text-xs dark:bg-slate-800">
+        <div className="mx-3 mb-1.5 flex items-center gap-2 rounded-2xl border-l-4 border-accent bg-paper-deep px-3 py-2 text-xs">
           {banner.icon}
           <div className="min-w-0 flex-1">
             <p className="font-semibold">{banner.title}</p>
             <p className="truncate opacity-80">{banner.body}</p>
           </div>
-          <button type="button" onClick={onCancel} aria-label="Cancel" className="rounded-full p-1 hover:bg-slate-200 dark:hover:bg-slate-700"><CloseIcon width={14} height={14} /></button>
+          <button type="button" onClick={onCancel} aria-label="Cancel" className="rounded-full p-1 hover:bg-line"><CloseIcon width={14} height={14} /></button>
         </div>
       )}
 
@@ -83,9 +83,9 @@ export const Composer = ({ onSend, onTyping, disabled, replyTo, editing, onCance
           placeholder={disabled ? "This room has closed" : "Type a message"}
           disabled={disabled}
           aria-label="Message"
-          className="max-h-32 min-h-11 flex-1 resize-none rounded-2xl border border-slate-300 bg-white px-4 py-2.5 text-base leading-snug outline-none placeholder:text-slate-400 focus:border-emerald-500 focus:ring-4 focus:ring-emerald-500/15 disabled:bg-slate-100 dark:border-slate-700 dark:bg-slate-950 dark:disabled:bg-slate-900"
+          className="max-h-32 min-h-12 flex-1 resize-none rounded-3xl border-[1.5px] border-edge/40 bg-surface px-5 py-3 text-base leading-snug outline-none placeholder:text-muted/70 focus:border-edge focus:ring-4 focus:ring-accent/25 disabled:bg-paper-deep"
         />
-        <button type="submit" disabled={disabled || !text.trim()} aria-label={editing ? "Save edit" : "Send message"} className="grid size-11 shrink-0 place-items-center rounded-full bg-emerald-600 text-white transition hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50">
+        <button type="submit" disabled={disabled || !text.trim()} aria-label={editing ? "Save edit" : "Send message"} className="grid size-12 shrink-0 place-items-center rounded-full border-[1.5px] border-edge bg-accent text-accent-ink transition hover:brightness-105 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-40">
           <SendIcon />
         </button>
       </form>

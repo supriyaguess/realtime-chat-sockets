@@ -4,11 +4,12 @@ import type { ChatStatus } from "../hooks/useChat";
 import { formatCountdown, urgencyOf } from "../lib/time";
 import { BackIcon, ClockIcon, DownloadIcon, ShareIcon, UsersIcon } from "./Icons";
 import { ThemeToggle } from "./ThemeToggle";
+import { iconButton } from "./ui";
 
 const URGENCY_STYLES = {
-  calm: "bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-200",
-  soon: "bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-300",
-  now: "bg-red-100 text-red-700 animate-pulse dark:bg-red-950 dark:text-red-300",
+  calm: "border-edge/40 text-ink",
+  soon: "border-edge bg-sun text-[#1c1a17]",
+  now: "border-alarm bg-alarm text-white animate-pulse",
 } as const;
 
 interface Props {
@@ -29,20 +30,20 @@ export const ChatHeader = ({ name, expiresAt, memberCount, onlineCount, maxMembe
   const remaining = useCountdown(expiresAt);
 
   return (
-    <header className="z-10 flex items-center gap-2 border-b border-slate-200 bg-white/95 px-2 py-2 backdrop-blur sm:px-4 dark:border-slate-800 dark:bg-slate-900/95">
-      <Link to="/" aria-label="Leave to the home page" className="grid size-9 place-items-center rounded-full text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"><BackIcon /></Link>
+    <header className="z-10 flex items-center gap-1.5 border-b border-line bg-paper px-2 py-2 sm:px-4">
+      <Link to="/" aria-label="Leave to the home page" className={iconButton}><BackIcon /></Link>
 
-      <div className="min-w-0 flex-1">
-        <h1 className="truncate text-base font-semibold leading-tight">{name}</h1>
-        <button type="button" onClick={onShowPeople} className="flex items-center gap-1.5 text-xs text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200" aria-label="Show people in this room">
+      <div className="min-w-0 flex-1 px-1">
+        <h1 className="truncate font-display text-lg font-bold leading-tight tracking-tight">{name}</h1>
+        <button type="button" onClick={onShowPeople} className="flex items-center gap-1.5 text-[13px] text-muted hover:text-ink" aria-label="Show people in this room">
           <UsersIcon width={13} height={13} />{memberCount} / {maxMembers}
-          <span className="text-emerald-600 dark:text-emerald-400">· {onlineCount} online</span>
-          {status !== "connected" && <span className="text-amber-600 dark:text-amber-400">· {status === "connecting" ? "connecting…" : "reconnecting…"}</span>}
+          <span className="font-semibold text-[#1f8f57] dark:text-[#4cc98a]">· {onlineCount} online</span>
+          {status !== "connected" && <span className="text-accent">· {status === "connecting" ? "connecting…" : "reconnecting…"}</span>}
         </button>
       </div>
 
       <div
-        className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-sm font-medium tabular-nums ${URGENCY_STYLES[urgencyOf(remaining)]}`}
+        className={`inline-flex items-center gap-1.5 rounded-full border-[1.5px] px-3 py-1 font-display text-[15px] font-bold tabular-nums ${URGENCY_STYLES[urgencyOf(remaining)]}`}
         role="timer"
         aria-label={`Room closes in ${formatCountdown(remaining)}`}
       >
@@ -50,10 +51,10 @@ export const ChatHeader = ({ name, expiresAt, memberCount, onlineCount, maxMembe
       </div>
 
       {onExtend && (
-        <button type="button" onClick={onExtend} aria-label="Add 15 minutes" title="Add 15 minutes" className="rounded-full border border-slate-300 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">+15m</button>
+        <button type="button" onClick={onExtend} aria-label="Add 15 minutes" title="Add 15 minutes" className="rounded-full border-[1.5px] border-edge/40 px-2.5 py-1 text-xs font-bold hover:border-edge hover:bg-paper-deep">+15m</button>
       )}
-      <button type="button" onClick={onRecap} aria-label="Recap and export" title="Recap and export" className="grid size-9 place-items-center rounded-full text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"><DownloadIcon /></button>
-      <button type="button" onClick={onShare} aria-label="Invite people" className="grid size-9 place-items-center rounded-full text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"><ShareIcon /></button>
+      <button type="button" onClick={onRecap} aria-label="Recap and export" title="Recap and export" className={iconButton}><DownloadIcon /></button>
+      <button type="button" onClick={onShare} aria-label="Invite people" title="Invite people" className={iconButton}><ShareIcon /></button>
       <ThemeToggle />
     </header>
   );

@@ -38,7 +38,7 @@ export const CreateRoomForm = () => {
   };
 
   return (
-    <form onSubmit={submit} className="space-y-5 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:p-6 dark:border-slate-800 dark:bg-slate-900">
+    <form onSubmit={submit} className="space-y-6 rounded-[28px] border-[1.5px] border-edge bg-surface p-6 sm:p-8">
       <Field label="Room name">
         <TextInput value={roomName} onChange={(e) => setRoomName(e.target.value)} placeholder="Friday standup, Study group…" required maxLength={60} />
       </Field>
@@ -48,8 +48,8 @@ export const CreateRoomForm = () => {
       </Field>
 
       <fieldset>
-        <legend className="mb-1.5 text-sm font-medium text-slate-700 dark:text-slate-300">Room lasts</legend>
-        <div className="grid grid-cols-4 gap-2" role="radiogroup">
+        <legend className="mb-2 text-sm font-semibold">Room lasts</legend>
+        <div className="grid grid-cols-4 gap-2" role="radiogroup" aria-label="Room duration">
           {DURATIONS.map((minutes) => (
             <button
               key={minutes}
@@ -57,26 +57,24 @@ export const CreateRoomForm = () => {
               role="radio"
               aria-checked={ttl === minutes}
               onClick={() => setTtl(minutes)}
-              className={`rounded-xl border px-2 py-2.5 text-sm font-medium transition ${
-                ttl === minutes
-                  ? "border-emerald-600 bg-emerald-50 text-emerald-800 dark:border-emerald-500 dark:bg-emerald-950/60 dark:text-emerald-300"
-                  : "border-slate-300 text-slate-700 hover:border-slate-400 dark:border-slate-700 dark:text-slate-300 dark:hover:border-slate-600"
+              className={`rounded-full border-[1.5px] px-2 py-2.5 text-sm font-semibold transition ${
+                ttl === minutes ? "border-edge bg-ink text-paper" : "border-edge/40 hover:border-edge"
               }`}
             >
               {formatDuration(minutes)}
             </button>
           ))}
         </div>
-        <p className="mt-1.5 text-xs text-slate-500 dark:text-slate-400">After that the room closes and every message is deleted.</p>
+        <p className="mt-2 text-[13px] text-muted">After that the room closes and every message is deleted.</p>
       </fieldset>
 
       <Field label={`Max people: ${maxMembers}`}>
-        <input type="range" min={2} max={50} value={maxMembers} onChange={(e) => setMaxMembers(Number(e.target.value))} className="w-full accent-emerald-600" />
+        <input type="range" min={2} max={50} value={maxMembers} onChange={(e) => setMaxMembers(Number(e.target.value))} className="w-full accent-[var(--accent)]" />
       </Field>
 
       <div>
-        <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-slate-700 dark:text-slate-300">
-          <input type="checkbox" checked={usePassword} onChange={(e) => setUsePassword(e.target.checked)} className="size-4 accent-emerald-600" />
+        <label className="flex cursor-pointer items-center gap-2.5 text-sm font-semibold">
+          <input type="checkbox" checked={usePassword} onChange={(e) => setUsePassword(e.target.checked)} className="size-[18px] accent-[var(--accent)]" />
           <LockIcon width={16} height={16} /> Protect with a password
         </label>
         {usePassword && (
@@ -87,7 +85,7 @@ export const CreateRoomForm = () => {
       </div>
 
       <ErrorText>{error}</ErrorText>
-      <Button type="submit" loading={loading} className="w-full">Create room</Button>
+      <Button type="submit" loading={loading} className="w-full py-3.5 text-lg">Create room</Button>
     </form>
   );
 };

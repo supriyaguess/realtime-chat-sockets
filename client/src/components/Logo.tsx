@@ -1,10 +1,17 @@
 import { Link } from "react-router-dom";
 
-export const Logo = ({ compact = false }: { compact?: boolean }) => (
-  <Link to="/" className="inline-flex items-center gap-2 font-semibold tracking-tight">
-    <span className="grid size-8 place-items-center rounded-lg bg-amber-500 text-white shadow-sm" aria-hidden>
-      <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor"><path d="M13 2 4 14h6l-1 8 9-12h-6z" /></svg>
-    </span>
-    {!compact && <span className="text-lg">FlashHuddle</span>}
+// A timer ring with a gap, drawn in the brand colours.
+export const LogoMark = ({ size = 30 }: { size?: number }) => (
+  <svg width={size} height={size} viewBox="0 0 32 32" aria-hidden>
+    <rect width="32" height="32" rx="9" className="fill-ink" />
+    <path d="M16 6.5a9.5 9.5 0 1 0 9.5 9.5" fill="none" stroke="var(--accent)" strokeWidth="3.4" strokeLinecap="round" />
+    <circle cx="23.6" cy="8.4" r="2.2" fill="var(--sun)" />
+  </svg>
+);
+
+export const Logo = () => (
+  <Link to="/" className="inline-flex items-center gap-2.5">
+    <LogoMark />
+    <span className="font-display text-[22px] font-extrabold tracking-tight">FlashHuddle</span>
   </Link>
 );

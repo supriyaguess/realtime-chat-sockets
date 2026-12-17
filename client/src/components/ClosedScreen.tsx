@@ -6,10 +6,10 @@ export const ClosedScreen = ({ title, text }: { title: string; text: string }) =
   <div className="grid h-dvh place-items-center p-6">
     <div className="max-w-sm text-center">
       <div className="mb-8 flex justify-center"><Logo /></div>
-      <div className="mx-auto mb-4 grid size-14 place-items-center rounded-full bg-slate-100 text-slate-500 dark:bg-slate-800 dark:text-slate-400"><ClockIcon width={26} height={26} /></div>
-      <h1 className="text-2xl font-semibold tracking-tight">{title}</h1>
-      <p className="mt-2 text-slate-500 dark:text-slate-400">{text}</p>
-      <Link to="/" className="mt-6 inline-block rounded-xl bg-emerald-600 px-5 py-3 font-semibold text-white hover:bg-emerald-700">Start a new room</Link>
+      <div className="mx-auto mb-5 grid size-16 place-items-center rounded-full border-[1.5px] border-edge bg-sun text-ink"><ClockIcon width={28} height={28} /></div>
+      <h1 className="font-display text-3xl font-extrabold tracking-tight">{title}</h1>
+      <p className="mt-2 text-muted">{text}</p>
+      <Link to="/" className="mt-7 inline-block rounded-full border-[1.5px] border-edge bg-accent px-6 py-3 font-semibold text-accent-ink hover:brightness-105">Start a new room</Link>
     </div>
   </div>
 );

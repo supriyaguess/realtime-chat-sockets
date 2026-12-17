@@ -1,23 +1,67 @@
 @import "tailwindcss";
 @custom-variant dark (&:where(.dark, .dark *));
 
-@theme {
-  --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+/* Colour tokens. Components use the names (bg-paper, text-ink ...), the theme only swaps the values. */
+:root {
+  --paper: #fbf5ea;
+  --paper-deep: #f2e8d6;
+  --surface: #ffffff;
+  --ink: #1c1a17;
+  --muted: #6b655b;
+  --line: #e2d6c0;
+  --edge: #1c1a17;
+  --accent: #ff5b2e;
+  --accent-ink: #1c1a17;
+  --accent-soft: #ffe2d5;
+  --sun: #ffd84d;
+  --alarm: #d92d20;
+  color-scheme: light;
+}
+.dark {
+  --paper: #161412;
+  --paper-deep: #0f0e0c;
+  --surface: #211f1b;
+  --ink: #f5efe3;
+  --muted: #a39c8e;
+  --line: #36322b;
+  --edge: #6d6659;
+  --accent: #ff7043;
+  --accent-ink: #1c1a17;
+  --accent-soft: #3b2319;
+  --sun: #e8c23a;
+  --alarm: #f0605a;
+  color-scheme: dark;
+}
+
+@theme inline {
+  --color-paper: var(--paper);
+  --color-paper-deep: var(--paper-deep);
+  --color-surface: var(--surface);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-line: var(--line);
+  --color-edge: var(--edge);
+  --color-accent: var(--accent);
+  --color-accent-ink: var(--accent-ink);
+  --color-accent-soft: var(--accent-soft);
+  --color-sun: var(--sun);
+  --color-alarm: var(--alarm);
+  --font-sans: "DM Sans Variable", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Bricolage Grotesque Variable", "DM Sans Variable", ui-sans-serif, system-ui, sans-serif;
 }
 
 html, body, #root { height: 100%; }
-body { @apply bg-stone-50 text-slate-900 antialiased dark:bg-slate-950 dark:text-slate-100; }
+body { @apply bg-paper font-sans text-ink antialiased; }
 
-/* chat wallpaper: a soft dotted pattern that works in both themes */
-.chat-bg {
-  background-color: #efeae2;
-  background-image: radial-gradient(rgba(15, 23, 42, 0.07) 1px, transparent 1px);
-  background-size: 18px 18px;
-}
-.dark .chat-bg {
-  background-color: #0b141a;
-  background-image: radial-gradient(rgba(255, 255, 255, 0.05) 1px, transparent 1px);
-}
+/* each person keeps one name hue; lightness is set per theme */
+.sender-name { color: hsl(var(--hue) 62% 34%); }
+.dark .sender-name { color: hsl(var(--hue) 75% 72%); }
 
-.sender-name { color: hsl(var(--hue) 65% 36%); }
-.dark .sender-name { color: hsl(var(--hue) 80% 72%); }
+::selection { background: var(--sun); color: #1c1a17; }
+
+/* keep browser autofill from painting inputs grey or yellow */
+input:-webkit-autofill {
+  -webkit-box-shadow: 0 0 0 1000px var(--surface) inset;
+  -webkit-text-fill-color: var(--ink);
+  caret-color: var(--ink);
+}

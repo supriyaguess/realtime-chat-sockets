@@ -84,7 +84,7 @@ export const ChatView = ({ roomInfo, session, onLostAccess }: { roomInfo: RoomIn
         onRecap={() => setRecapOpen(true)}
         onExtend={isHost ? addTime : undefined}
       />
-      {notice && <p role="alert" className="bg-red-50 px-4 py-2 text-center text-sm text-red-700 dark:bg-red-950 dark:text-red-300">{notice}</p>}
+      {notice && <p role="alert" className="bg-alarm/10 px-4 py-2 text-center text-sm font-medium text-alarm">{notice}</p>}
       <MessageList
         items={chat.items}
         myUserId={session.userId}

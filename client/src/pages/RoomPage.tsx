@@ -41,7 +41,7 @@ export const RoomPage = () => {
     return (
       <div className="grid h-dvh place-items-center p-6 text-center">
         <div className="max-w-sm space-y-4">
-          <p className="text-slate-600 dark:text-slate-300">{state.message}</p>
+          <p className="text-muted">{state.message}</p>
           <Button onClick={load}>Try again</Button>
         </div>
       </div>
