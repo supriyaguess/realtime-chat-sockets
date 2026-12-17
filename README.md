@@ -61,6 +61,16 @@ Joining runs as a single Lua script, so the member limit and the unique-name rul
 
 Edits, deletes and reactions are kept as an overlay next to the append-only message stream and merged in when history is read. Only authors can edit; authors and the host can delete; each person has one reaction per message. Presence counts open connections per person, so two tabs are one person. On reconnect the client sends the id of its newest message and gets only what it missed.
 
+## Running more than one server
+
+Socket.IO uses the Redis adapter (`@socket.io/redis-adapter`), so an emit on one instance reaches sockets connected to the others. Everything that matters is already in Redis: rooms, messages, presence (connection counts per person), rate limit counters and the BullMQ queues, so any instance can serve any request and any instance can run a timer job. `docker-compose.stack.yml` starts two instances behind nginx:
+
+```bash
+docker compose -f docker-compose.stack.yml up --build   # http://localhost:8080
+```
+
+nginx serves the built web app, proxies `/socket.io`, `/rooms` and `/health`, and uses `ip_hash` so long-polling requests from one visitor stay on one instance. If an instance goes down, clients reconnect to the other one and ask for the messages after the newest id they have. `server/test/cluster.test.ts` runs two instances against one Redis and checks delivery across them, shared presence and reactions, a room closing from the other instance's timer job, and reconnecting to a different instance. The compose stack itself and the nginx file have not been run yet (no Docker daemon was available while writing this).
+
 ## Abuse protection
 
 - Every payload is checked with zod. Names and messages have control characters and Unicode direction overrides removed; names also get their spaces collapsed. The client renders text as plain text, so markup stays inert.
@@ -83,4 +93,5 @@ MongoDB documents carry an `expireAt` (room end plus 15 minutes) and a TTL index
 - [x] Rooms, join tokens, realtime messages
 - [x] Web UI: create form, join page, live chat, countdown, invite link and QR, light and dark theme, mobile layout
 - [x] Queue-based history, timed warnings, room expiry, extend time
+- [x] Redis adapter, two instances behind nginx
 - [ ] AI summaries
