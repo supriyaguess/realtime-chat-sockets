@@ -5,8 +5,8 @@ const schema = z.object({
   PORT: z.coerce.number().int().positive().default(4000),
   // comma separated list of allowed browser origins
   CLIENT_URL: z.string().default("http://localhost:5173"),
-  REDIS_URL: z.string().default("redis://localhost:6379"),
-  MONGO_URL: z.string().default("mongodb://localhost:27017/flashhuddle"),
+  REDIS_URL: z.string().trim().regex(/^rediss?:\/\//, "REDIS_URL must start with redis:// or rediss://").default("redis://localhost:6379"),
+  MONGO_URL: z.string().trim().regex(/^mongodb(\+srv)?:\/\//, "MONGO_URL must start with mongodb:// or mongodb+srv:// (value only, no name or quotes)").default("mongodb://localhost:27017/flashhuddle"),
   // set to false to run the queue workers in a separate process
   RUN_WORKERS: z.enum(["true", "false"]).default("true").transform((v) => v === "true"),
   // the Python worker (worker-py) must be running for summaries to be produced
