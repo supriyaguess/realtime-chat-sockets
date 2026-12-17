@@ -7,6 +7,7 @@ import { clearSession, type StoredSession } from "../lib/session";
 import { ChatHeader } from "./ChatHeader";
 import { ClosedScreen } from "./ClosedScreen";
 import { Composer } from "./Composer";
+import { RecapDialog } from "./RecapDialog";
 import { MembersDialog } from "./MembersDialog";
 import { MessageList } from "./MessageList";
 import { ShareDialog } from "./ShareDialog";
@@ -15,6 +16,7 @@ export const ChatView = ({ roomInfo, session, onLostAccess }: { roomInfo: RoomIn
   const chat = useChat(roomInfo.id, session);
   const [shareOpen, setShareOpen] = useState(false);
   const [peopleOpen, setPeopleOpen] = useState(false);
+  const [recapOpen, setRecapOpen] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [replyTo, setReplyTo] = useState<ChatMessage | null>(null);
   const [editing, setEditing] = useState<ChatMessage | null>(null);
@@ -79,6 +81,7 @@ export const ChatView = ({ roomInfo, session, onLostAccess }: { roomInfo: RoomIn
         status={chat.status}
         onShare={() => setShareOpen(true)}
         onShowPeople={() => setPeopleOpen(true)}
+        onRecap={() => setRecapOpen(true)}
         onExtend={isHost ? addTime : undefined}
       />
       {notice && <p role="alert" className="bg-red-50 px-4 py-2 text-center text-sm text-red-700 dark:bg-red-950 dark:text-red-300">{notice}</p>}
@@ -102,6 +105,18 @@ export const ChatView = ({ roomInfo, session, onLostAccess }: { roomInfo: RoomIn
         typingNames={typingNames}
       />
       <ShareDialog roomId={room.id} roomName={room.name} open={shareOpen} onClose={() => setShareOpen(false)} />
+      <RecapDialog
+        open={recapOpen}
+        onClose={() => setRecapOpen(false)}
+        roomId={room.id}
+        token={session.token}
+        summaryEnabled={Boolean(room.summaryEnabled)}
+        summary={chat.summary}
+        state={chat.summaryState}
+        error={chat.summaryError}
+        onSummarize={chat.summarize}
+        onOpen={chat.loadSummary}
+      />
       <MembersDialog open={peopleOpen} onClose={() => setPeopleOpen(false)} members={chat.members} online={chat.online} myUserId={session.userId}
         host={isHost ? { locked: room.locked, onKick: (id) => void attempt(chat.kick(id)), onToggleLock: () => void attempt(chat.setLocked(!room.locked)) } : undefined} />
     </div>

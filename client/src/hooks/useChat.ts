@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { io, type Socket } from "socket.io-client";
-import { API_URL, extendRoom, type RoomInfo } from "../lib/api";
+import { API_URL, extendRoom, getSummary, requestSummary, type RoomInfo, type Summary } from "../lib/api";
 import { newClientMsgId, type ChatMessage, type Item, type Member } from "../lib/messages";
 import type { StoredSession } from "../lib/session";
 
@@ -34,6 +34,9 @@ export const useChat = (roomId: string, session: StoredSession) => {
   const [items, setItems] = useState<Item[]>([]);
   const [members, setMembers] = useState<Member[]>([]);
   const [online, setOnline] = useState<string[]>([]);
+  const [summary, setSummary] = useState<Summary | null>(null);
+  const [summaryState, setSummaryState] = useState<"idle" | "working" | "failed">("idle");
+  const [summaryError, setSummaryError] = useState<string | null>(null);
   const [typing, setTyping] = useState<Record<string, string>>({});
   const socketRef = useRef<Socket | null>(null);
   const meRef = useRef<RoomState["me"]>({ userId: session.userId, name: session.name, role: session.role });
@@ -137,6 +140,14 @@ export const useChat = (roomId: string, session: StoredSession) => {
     socket.on("room:extended", ({ expiresAt }: { expiresAt: number }) => {
       setRoom((r) => (r ? { ...r, expiresAt } : r));
       addSystem("The host added more time");
+    });
+    socket.on("summary:ready", (s: Summary) => {
+      setSummary(s);
+      setSummaryState("idle");
+    });
+    socket.on("summary:failed", ({ reason }: { reason?: string }) => {
+      setSummaryError(reason ?? "The summary couldn't be made");
+      setSummaryState("failed");
     });
     socket.on("room:closed", () => setStatus("closed"));
     socket.on("removed", () => setStatus("removed"));
@@ -244,6 +255,22 @@ export const useChat = (roomId: string, session: StoredSession) => {
     typingIdle.current = setTimeout(stopTypingSignal, TYPING_IDLE_MS);
   }, [stopTypingSignal]);
 
+  // Summaries are made by a separate worker; the result comes back as a socket event.
+  const loadSummary = useCallback(() => {
+    getSummary(roomId, session.token).then(setSummary).catch(() => {});
+  }, [roomId, session.token]);
+
+  const summarize = useCallback(async () => {
+    setSummaryState("working");
+    setSummaryError(null);
+    try {
+      await requestSummary(roomId, session.token);
+    } catch (err) {
+      setSummaryError(err instanceof Error ? err.message : "The summary couldn't be requested");
+      setSummaryState("failed");
+    }
+  }, [roomId, session.token]);
+
   // the host can push the closing time back
   const extend = useCallback(
     async (minutes: number) => {
@@ -253,7 +280,7 @@ export const useChat = (roomId: string, session: StoredSession) => {
     [roomId, session.token],
   );
 
-  return { status, room, items, members, online, typing, me: meRef.current, send, retry, edit, remove, react, kick, setLocked, notifyTyping, extend };
+  return { status, room, items, members, online, typing, me: meRef.current, send, retry, edit, remove, react, kick, setLocked, notifyTyping, extend, summary, summaryState, summaryError, summarize, loadSummary };
 };
 
 const byTime = (a: Item, b: Item) => timeOf(a) - timeOf(b);

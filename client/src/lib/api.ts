@@ -10,6 +10,8 @@ export interface RoomInfo {
   hasPassword: boolean;
   locked: boolean;
   memberCount: number;
+  // true when the server has the AI summary worker running
+  summaryEnabled?: boolean;
 }
 
 export interface JoinResponse {
@@ -59,3 +61,26 @@ export const joinRoom = (id: string, body: { name: string; password?: string; cr
 
 export const extendRoom = (id: string, minutes: number, token: string) =>
   request<{ expiresAt: number }>(`/rooms/${encodeURIComponent(id)}/extend`, { body: { minutes }, token });
+
+export interface Summary {
+  text: string;
+  messageCount: number;
+  createdAt: number;
+}
+
+export const requestSummary = (id: string, token: string) =>
+  request<{ requestId: string }>(`/rooms/${encodeURIComponent(id)}/summary`, { body: {}, token });
+
+export const getSummary = (id: string, token: string) => request<Summary>(`/rooms/${encodeURIComponent(id)}/summary`, { token });
+
+// Downloads the transcript. A plain link can't send the auth header, so it is fetched and saved from memory.
+export const downloadTranscript = async (id: string, token: string): Promise<void> => {
+  const res = await fetch(`${API_URL}/rooms/${encodeURIComponent(id)}/export`, { headers: { authorization: `Bearer ${token}` } });
+  if (!res.ok) throw new ApiError(res.status, "Couldn't export the chat");
+  const url = URL.createObjectURL(await res.blob());
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = /filename="?([^";]+)"?/.exec(res.headers.get("content-disposition") ?? "")?.[1] ?? "chat.txt";
+  link.click();
+  URL.revokeObjectURL(url);
+};

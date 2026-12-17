@@ -2,7 +2,7 @@ import { Link } from "react-router-dom";
 import { useCountdown } from "../hooks/useCountdown";
 import type { ChatStatus } from "../hooks/useChat";
 import { formatCountdown, urgencyOf } from "../lib/time";
-import { BackIcon, ClockIcon, ShareIcon, UsersIcon } from "./Icons";
+import { BackIcon, ClockIcon, DownloadIcon, ShareIcon, UsersIcon } from "./Icons";
 import { ThemeToggle } from "./ThemeToggle";
 
 const URGENCY_STYLES = {
@@ -20,11 +20,12 @@ interface Props {
   status: ChatStatus;
   onShare: () => void;
   onShowPeople: () => void;
+  onRecap: () => void;
   // only passed for the host
   onExtend?: () => void;
 }
 
-export const ChatHeader = ({ name, expiresAt, memberCount, onlineCount, maxMembers, status, onShare, onShowPeople, onExtend }: Props) => {
+export const ChatHeader = ({ name, expiresAt, memberCount, onlineCount, maxMembers, status, onShare, onShowPeople, onRecap, onExtend }: Props) => {
   const remaining = useCountdown(expiresAt);
 
   return (
@@ -51,6 +52,7 @@ export const ChatHeader = ({ name, expiresAt, memberCount, onlineCount, maxMembe
       {onExtend && (
         <button type="button" onClick={onExtend} aria-label="Add 15 minutes" title="Add 15 minutes" className="rounded-full border border-slate-300 px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800">+15m</button>
       )}
+      <button type="button" onClick={onRecap} aria-label="Recap and export" title="Recap and export" className="grid size-9 place-items-center rounded-full text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"><DownloadIcon /></button>
       <button type="button" onClick={onShare} aria-label="Invite people" className="grid size-9 place-items-center rounded-full text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800"><ShareIcon /></button>
       <ThemeToggle />
     </header>
