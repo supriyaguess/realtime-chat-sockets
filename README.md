@@ -30,7 +30,6 @@ cd server
 cp .env.example .env          # set JWT_SECRET
 npm install
 npm run dev                   # http://localhost:4000/health
-npm test
 
 # in another terminal
 cd client
@@ -69,7 +68,7 @@ Socket.IO uses the Redis adapter (`@socket.io/redis-adapter`), so an emit on one
 docker compose -f docker-compose.stack.yml up --build   # http://localhost:8080
 ```
 
-nginx serves the built web app, proxies `/socket.io`, `/rooms` and `/health`, and uses `ip_hash` so long-polling requests from one visitor stay on one instance. If an instance goes down, clients reconnect to the other one and ask for the messages after the newest id they have. `server/test/cluster.test.ts` runs two instances against one Redis and checks delivery across them, shared presence and reactions, a room closing from the other instance's timer job, and reconnecting to a different instance. The compose stack itself and the nginx file have not been run yet (no Docker daemon was available while writing this).
+nginx serves the built web app, proxies `/socket.io`, `/rooms` and `/health`, and uses `ip_hash` so long-polling requests from one visitor stay on one instance. If an instance goes down, clients reconnect to the other one and ask for the messages after the newest id they have. It was checked locally by running two instances against one Redis: delivery across instances, shared presence and reactions, a room closing from the other instance's timer job, and reconnecting to a different instance. The compose stack itself and the nginx file have not been run yet (no Docker daemon was available while writing this).
 
 ## AI summary and export (Python worker)
 

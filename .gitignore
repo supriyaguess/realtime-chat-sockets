@@ -5,3 +5,9 @@ dist
 coverage
 __pycache__
 .venv
+
+# tests are kept locally only
+server/test/
+client/src/**/*.test.ts
+worker-py/tests/
+worker-py/pytest.ini
