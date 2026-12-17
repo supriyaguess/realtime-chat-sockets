@@ -1,0 +1,4 @@
+bullmq==3.7.1
+redis>=5
+pymongo>=4.7
+google-genai>=1.0
