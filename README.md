@@ -71,6 +71,22 @@ docker compose -f docker-compose.stack.yml up --build   # http://localhost:8080
 
 nginx serves the built web app, proxies `/socket.io`, `/rooms` and `/health`, and uses `ip_hash` so long-polling requests from one visitor stay on one instance. If an instance goes down, clients reconnect to the other one and ask for the messages after the newest id they have. `server/test/cluster.test.ts` runs two instances against one Redis and checks delivery across them, shared presence and reactions, a room closing from the other instance's timer job, and reconnecting to a different instance. The compose stack itself and the nginx file have not been run yet (no Docker daemon was available while writing this).
 
+## AI summary and export (Python worker)
+
+`worker-py/` is a Python service that reads the BullMQ `summary` queue the Node server writes to. The host or any member asks for a summary (`POST /rooms/:id/summary`, one per room per minute); the worker loads the saved messages from MongoDB, replaces names with labels (P1, P2, ...), asks Gemini for a short summary, puts the real names back, stores it with the same expiry as the messages, and announces the result on a Redis channel. Every server instance relays it to its own sockets as `summary:ready` (or `summary:failed`). Nothing is sent to Gemini unless someone presses the button, and deleted messages are never included.
+
+It is off by default (`SUMMARY_ENABLED=false` on the server). To run it:
+
+```bash
+cd worker-py
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+GEMINI_API_KEY=... REDIS_URL=... MONGO_URL=... .venv/bin/python -m worker.main
+```
+
+`SUMMARY_PROVIDER=fake` makes the worker answer with a message count instead of calling Gemini, which is handy for trying the flow without a key. Calling the real Gemini API has not been tried yet.
+
+`GET /rooms/:id/export` returns the chat as a text file for people in the room: the saved messages joined with the newest ones still in Redis, edits applied, deleted messages left out.
+
 ## Abuse protection
 
 - Every payload is checked with zod. Names and messages have control characters and Unicode direction overrides removed; names also get their spaces collapsed. The client renders text as plain text, so markup stays inert.
@@ -94,4 +110,4 @@ MongoDB documents carry an `expireAt` (room end plus 15 minutes) and a TTL index
 - [x] Web UI: create form, join page, live chat, countdown, invite link and QR, light and dark theme, mobile layout
 - [x] Queue-based history, timed warnings, room expiry, extend time
 - [x] Redis adapter, two instances behind nginx
-- [ ] AI summaries
+- [x] AI summary (Python worker) and chat export
