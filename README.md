@@ -45,22 +45,33 @@ npm run dev                   # http://localhost:5173
 |---|---|---|
 | POST | `/rooms` | Create a room: `name`, `ttlMinutes` (15, 60, 360, 1440), `maxMembers`, optional `password`. Returns the room id and a one-time `creatorToken` |
 | GET | `/rooms/:id` | Public room info (name, expiry, member count). 404 once the room has expired |
-| POST | `/rooms/:id/join` | Join with a display name (and the password if the room has one). Returns a session token that is valid until the room expires |
+| POST | `/rooms/:id/join` | Join with a display name (and the password if the room has one). Returns a session token |
+| POST | `/rooms/:id/extend` | Host only: add 15 or 60 minutes, up to 24 hours in total |
 | GET | `/health` | Redis status |
 
 Realtime events (Socket.IO, `auth: { token }` in the handshake):
 
 - client to server: `message:send` `{ clientMsgId, text }` with an acknowledgement. Retrying with the same `clientMsgId` never creates a duplicate.
-- server to client: `room:state` (room info, who you are, recent history), `message:new`, `member:joined`, `member:left`.
+- server to client: `room:state` (room info, who you are, recent history), `message:new`, `member:joined`, `member:left`, `room:warning` (5 and 1 minute before the end), `room:extended`, `room:closed`.
 
 ## How a room is stored
 
 Everything for a room lives in Redis and expires with it: the room hash, the member hash, the name index and the message stream (capped at 200 entries).
 Joining runs as a single Lua script, so the member limit and the unique-name rule hold even when many people join at once.
 
+## Queues
+
+Two BullMQ queues run on the same Redis (`RUN_WORKERS=false` moves the workers to another process):
+
+- `history`: every message is queued after it is broadcast, and a worker writes it to MongoDB. Sending never waits on the database. The job id is `roomId_messageId` and the write is an upsert, so a retry or a second run stores one copy. A failed write is retried 8 times with exponential backoff; jobs that still fail are kept for a week.
+- `lifecycle`: delayed jobs created with the room fire the 5 and 1 minute warnings and the close. Closing tells the members, drops their sockets and deletes the room's keys. Extending a room cancels its old jobs and schedules new ones; a job that fires with an outdated expiry is ignored.
+
+MongoDB documents carry an `expireAt` (room end plus 15 minutes) and a TTL index removes them.
+
 ## Status
 
 - [x] Project structure, config validation, health check, Docker services
 - [x] Rooms, join tokens, realtime messages
 - [x] Web UI: create form, join page, live chat, countdown, invite link and QR, light and dark theme, mobile layout
-- [ ] Queue-based history, room expiry, AI summaries
+- [x] Queue-based history, timed warnings, room expiry, extend time
+- [ ] AI summaries
