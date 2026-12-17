@@ -59,6 +59,21 @@ export class HistoryDb {
     return rows.reverse() as ChatMessage[];
   }
 
+  // Every saved message of a room, oldest first (capped, for the transcript export).
+  async all(roomId: string, limit = 5000): Promise<ChatMessage[]> {
+    const col = await this.messages();
+    const rows = await col.find({ roomId }, { projection: { _id: 0, roomId: 0, expireAt: 0 } }).sort({ ts: 1 }).limit(limit).toArray();
+    return rows as ChatMessage[];
+  }
+
+  // The newest summary written by the Python worker.
+  async latestSummary(roomId: string): Promise<{ text: string; messageCount: number; createdAt: number } | null> {
+    await this.messages();
+    const col = this.client.db().collection("summaries");
+    const doc = await col.find({ roomId }).sort({ createdAt: -1 }).limit(1).next();
+    return doc ? { text: doc.text as string, messageCount: doc.messageCount as number, createdAt: doc.createdAt as number } : null;
+  }
+
   async close() {
     await this.client.close().catch(() => {});
   }

@@ -8,6 +8,7 @@ import { HistoryDb } from "./history/mongo.js";
 import { RateLimiter } from "./rateLimit.js";
 import { createQueues, type QueueOptions } from "./queues/index.js";
 import { startWorkers } from "./queues/workers.js";
+import { listenForSummaries } from "./summary/events.js";
 import { RoomStore } from "./rooms/store.js";
 import { registerSockets } from "./sockets/index.js";
 
@@ -22,16 +23,18 @@ export const createServer = (config: Config, redis: Redis, queueOptions: QueueOp
   const pub = redis.duplicate();
   const sub = redis.duplicate();
   io.adapter(createAdapter(pub, sub));
-  const app = createApp({ config, redis, store, queues, io, limiter });
+  const app = createApp({ config, redis, store, queues, io, limiter, db });
   const server = http.createServer(app);
   io.attach(server);
   registerSockets(io, config, store, queues, limiter);
 
+  const summaryEvents = config.SUMMARY_ENABLED ? listenForSummaries(redis.duplicate(), io) : null;
   const workers = config.RUN_WORKERS ? startWorkers(redis, { io, store, db }) : null;
 
   const close = async () => {
     // stops accepting sockets and the HTTP server, and detaches the adapter from Redis
     await io.close();
+    await summaryEvents?.close();
     await workers?.close();
     await queues.close();
     await db.close();

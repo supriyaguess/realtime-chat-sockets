@@ -148,7 +148,7 @@ export const registerSockets = (io: Server, config: Config, store: RoomStore, qu
       store.history(session.roomId, { afterId: lastId }),
     ]);
     socket.emit("room:state", {
-      room,
+      room: room && { ...room, summaryEnabled: config.SUMMARY_ENABLED },
       me: { userId: session.userId, name: session.name, role: session.role },
       members,
       online,

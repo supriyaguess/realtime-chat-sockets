@@ -9,6 +9,8 @@ const schema = z.object({
   MONGO_URL: z.string().default("mongodb://localhost:27017/flashhuddle"),
   // set to false to run the queue workers in a separate process
   RUN_WORKERS: z.enum(["true", "false"]).default("true").transform((v) => v === "true"),
+  // the Python worker (worker-py) must be running for summaries to be produced
+  SUMMARY_ENABLED: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),
   // rate limits; RATE_LIMIT_ENABLED=false switches them all off
   RATE_LIMIT_ENABLED: z.enum(["true", "false"]).default("true").transform((v) => v === "true"),
   LIMIT_CREATE_PER_HOUR: z.coerce.number().int().positive().default(20),

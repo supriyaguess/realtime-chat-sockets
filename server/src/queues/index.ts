@@ -4,6 +4,15 @@ import type { ChatMessage } from "../rooms/store.js";
 
 export const HISTORY_QUEUE = "history";
 export const LIFECYCLE_QUEUE = "lifecycle";
+// consumed by the Python worker, so the name and job shape must match worker-py
+export const SUMMARY_QUEUE = "summary";
+export const SUMMARY_EVENTS_CHANNEL = "flashhuddle:summary";
+
+export interface SummaryJob {
+  roomId: string;
+  requestId: string;
+  expiresAt: number;
+}
 
 export interface PersistJob {
   roomId: string;
@@ -46,6 +55,13 @@ export const createQueues = (redis: Redis, { backoffMs = 1000 }: QueueOptions = 
     defaultJobOptions: { attempts: 3, backoff: { type: "fixed", delay: 2000 }, removeOnComplete: true, removeOnFail: { age: 24 * 3600 } },
   });
 
+  // One try only: if it fails the person can ask again.
+  const summary = new Queue<SummaryJob>(SUMMARY_QUEUE, {
+    connection: redis.duplicate(),
+    defaultJobOptions: { attempts: 1, removeOnComplete: { count: 100 }, removeOnFail: { age: 24 * 3600 } },
+  });
+  const requestSummary = (job: SummaryJob) => summary.add("summarize", job, { jobId: `sum_${job.roomId}_${job.requestId}` });
+
   // BullMQ ids may not contain ":" and must be unique per message
   const persistMessage = (job: PersistJob) => history.add("persist", job, { jobId: `${job.roomId}_${job.message.id}` });
 
@@ -75,12 +91,14 @@ export const createQueues = (redis: Redis, { backoffMs = 1000 }: QueueOptions = 
   return {
     history,
     lifecycle,
+    summary,
+    requestSummary,
     persistMessage,
     modifyMessage,
     scheduleLifecycle,
     cancelLifecycle,
     close: async () => {
-      await Promise.all([history.close(), lifecycle.close()]);
+      await Promise.all([history.close(), lifecycle.close(), summary.close()]);
     },
   };
 };

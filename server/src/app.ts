@@ -3,6 +3,7 @@ import cors from "cors";
 import helmet from "helmet";
 import type { Redis } from "ioredis";
 import type { Server } from "socket.io";
+import type { HistoryDb } from "./history/mongo.js";
 import type { RateLimiter } from "./rateLimit.js";
 import type { Queues } from "./queues/index.js";
 import { allowedOrigins, type Config } from "./config.js";
@@ -17,9 +18,10 @@ interface Deps {
   queues: Queues;
   io: Server;
   limiter: RateLimiter;
+  db: HistoryDb;
 }
 
-export const createApp = ({ config, redis, store, queues, io, limiter }: Deps) => {
+export const createApp = ({ config, redis, store, queues, io, limiter, db }: Deps) => {
   const app = express();
 
   // behind a proxy (Render, nginx) the real client address is in X-Forwarded-For
@@ -36,7 +38,7 @@ export const createApp = ({ config, redis, store, queues, io, limiter }: Deps) =
     res.status(redisOk ? 200 : 503).json({ status: redisOk ? "ok" : "degraded", redis: redisOk ? "up" : "down" });
   });
 
-  app.use("/rooms", createRoomRouter({ config, store, queues, io, limiter }));
+  app.use("/rooms", createRoomRouter({ config, store, queues, io, limiter, db }));
   app.use(errorHandler);
 
   return app;

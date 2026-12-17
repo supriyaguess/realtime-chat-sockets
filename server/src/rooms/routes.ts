@@ -1,8 +1,12 @@
-import { Router } from "express";
+import { Router, type Request } from "express";
 import type { Server } from "socket.io";
 import type { Config } from "../config.js";
 import { signSession, verifySession } from "../auth/tokens.js";
 import { HttpError, validateBody } from "../middleware.js";
+import { nanoid } from "nanoid";
+import { buildTranscript, mergeHistory } from "../history/transcript.js";
+import type { HistoryDb } from "../history/mongo.js";
+import { logger } from "../logger.js";
 import type { RateLimiter } from "../rateLimit.js";
 import type { Queues } from "../queues/index.js";
 import { roomChannel } from "../queues/workers.js";
@@ -24,9 +28,10 @@ interface Deps {
   queues: Queues;
   io: Server;
   limiter: RateLimiter;
+  db: HistoryDb;
 }
 
-export const createRoomRouter = ({ config, store, queues, io, limiter }: Deps) => {
+export const createRoomRouter = ({ config, store, queues, io, limiter, db }: Deps) => {
   const router = Router();
 
   router.post("/", limiter.middleware("create", config.LIMIT_CREATE_PER_HOUR, 3_600_000), validateBody(createRoomSchema), async (req, res) => {
@@ -38,7 +43,7 @@ export const createRoomRouter = ({ config, store, queues, io, limiter }: Deps) =
   router.get("/:id", limiter.middleware("lookup", 120, 60_000), async (req, res) => {
     const room = await store.get(String(req.params.id));
     if (!room) throw JOIN_ERRORS.not_found;
-    res.json(room);
+    res.json({ ...room, summaryEnabled: config.SUMMARY_ENABLED });
   });
 
   router.post("/:id/join", limiter.middleware("join", config.LIMIT_JOIN_PER_MINUTE, 60_000, (req) => `${req.ip}:${req.params.id}`), validateBody(joinRoomSchema), async (req, res) => {
@@ -80,6 +85,54 @@ export const createRoomRouter = ({ config, store, queues, io, limiter }: Deps) =
     await queues.scheduleLifecycle(roomId, result.expiresAt);
     io.to(roomChannel(roomId)).emit("room:extended", { expiresAt: result.expiresAt });
     res.json({ expiresAt: result.expiresAt });
+  });
+
+  // Routes below are for people who are in the room.
+  const memberOf = async (req: Request, roomId: string) => {
+    const header = req.headers.authorization;
+    const session = header?.startsWith("Bearer ") ? verifySession(config.JWT_SECRET, header.slice(7)) : null;
+    if (!session || session.roomId !== roomId || !(await store.isMember(roomId, session.userId))) throw new HttpError(401, "Join the room first", "UNAUTHORIZED");
+    const room = await store.get(roomId);
+    if (!room) throw JOIN_ERRORS.not_found;
+    return { session, room };
+  };
+
+  // Asks the Python worker for an AI summary. The answer arrives as a socket event.
+  router.post("/:id/summary", async (req, res) => {
+    const roomId = String(req.params.id);
+    if (!config.SUMMARY_ENABLED) throw new HttpError(503, "Summaries aren't switched on for this server", "SUMMARY_DISABLED");
+    const { room } = await memberOf(req, roomId);
+
+    // one request per room per minute, so nobody can run up the model bill
+    const verdict = await limiter.hit(`summary:${roomId}`, 1, 60_000);
+    if (!verdict.allowed) {
+      res.setHeader("Retry-After", String(Math.ceil(verdict.retryAfterMs / 1000)));
+      throw new HttpError(429, "A summary was just requested. Please wait a minute.", "RATE_LIMITED");
+    }
+
+    const requestId = nanoid(10);
+    await queues.requestSummary({ roomId, requestId, expiresAt: room.expiresAt });
+    res.status(202).json({ requestId });
+  });
+
+  router.get("/:id/summary", async (req, res) => {
+    const roomId = String(req.params.id);
+    await memberOf(req, roomId);
+    const summary = await db.latestSummary(roomId).catch(() => null);
+    if (!summary) throw new HttpError(404, "No summary yet", "NO_SUMMARY");
+    res.json(summary);
+  });
+
+  // Downloads the chat as a text file: saved messages plus the newest ones still in Redis.
+  router.get("/:id/export", async (req, res) => {
+    const roomId = String(req.params.id);
+    const { room } = await memberOf(req, roomId);
+    const saved = await db.all(roomId).catch((err) => {
+      logger.warn({ err: err.message }, "export: history database unavailable, using recent messages only");
+      return [];
+    });
+    const transcript = buildTranscript(room, mergeHistory(saved, await store.history(roomId, { limit: 200 })));
+    res.type("text/plain; charset=utf-8").attachment(`${room.name.replace(/[^\w.-]+/g, "_")}.txt`).send(transcript);
   });
 
   return router;
