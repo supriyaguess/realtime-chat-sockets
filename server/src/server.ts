@@ -1,4 +1,5 @@
 import http from "node:http";
+import { createAdapter } from "@socket.io/redis-adapter";
 import { Server } from "socket.io";
 import type { Redis } from "ioredis";
 import { createApp } from "./app.js";
@@ -17,6 +18,10 @@ export const createServer = (config: Config, redis: Redis, queueOptions: QueueOp
   const queues = createQueues(redis, queueOptions);
   const limiter = new RateLimiter(redis, config.RATE_LIMIT_ENABLED);
   const io = new Server({ cors: { origin: allowedOrigins(config) } });
+  // With the adapter, an emit on one server instance reaches sockets connected to the others
+  const pub = redis.duplicate();
+  const sub = redis.duplicate();
+  io.adapter(createAdapter(pub, sub));
   const app = createApp({ config, redis, store, queues, io, limiter });
   const server = http.createServer(app);
   io.attach(server);
@@ -25,9 +30,14 @@ export const createServer = (config: Config, redis: Redis, queueOptions: QueueOp
   const workers = config.RUN_WORKERS ? startWorkers(redis, { io, store, db }) : null;
 
   const close = async () => {
+    // stops accepting sockets and the HTTP server, and detaches the adapter from Redis
+    await io.close();
     await workers?.close();
     await queues.close();
     await db.close();
+    // the adapter sends its unsubscribe commands without waiting, give them a moment before quitting
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    await Promise.all([pub.quit(), sub.quit()]).catch(() => {});
   };
 
   return { server, io, store, queues, db, close };
