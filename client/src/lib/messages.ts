@@ -1,10 +1,30 @@
+export interface ReplyPreview {
+  id: string;
+  name: string;
+  text: string;
+}
+
 export interface ChatMessage {
   id: string;
   userId: string;
   name: string;
   text: string;
   ts: number;
+  replyTo?: ReplyPreview;
+  edited?: boolean;
+  deleted?: boolean;
+  // emoji -> ids of the people who used it
+  reactions?: Record<string, string[]>;
 }
+
+export interface Member {
+  userId: string;
+  name: string;
+  role: "creator" | "member";
+}
+
+// Must match the list the server accepts.
+export const REACTIONS = ["👍", "❤️", "😂", "😮", "😢", "🙏"] as const;
 
 // A message as shown in the list: real ones from the server, system notes, and
 // the ones the user just sent that haven't been confirmed yet.

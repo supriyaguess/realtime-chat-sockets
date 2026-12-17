@@ -15,14 +15,16 @@ interface Props {
   name: string;
   expiresAt: number;
   memberCount: number;
+  onlineCount: number;
   maxMembers: number;
   status: ChatStatus;
   onShare: () => void;
+  onShowPeople: () => void;
   // only passed for the host
   onExtend?: () => void;
 }
 
-export const ChatHeader = ({ name, expiresAt, memberCount, maxMembers, status, onShare, onExtend }: Props) => {
+export const ChatHeader = ({ name, expiresAt, memberCount, onlineCount, maxMembers, status, onShare, onShowPeople, onExtend }: Props) => {
   const remaining = useCountdown(expiresAt);
 
   return (
@@ -31,10 +33,11 @@ export const ChatHeader = ({ name, expiresAt, memberCount, maxMembers, status, o
 
       <div className="min-w-0 flex-1">
         <h1 className="truncate text-base font-semibold leading-tight">{name}</h1>
-        <p className="flex items-center gap-1.5 text-xs text-slate-500 dark:text-slate-400">
+        <button type="button" onClick={onShowPeople} className="flex items-center gap-1.5 text-xs text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200" aria-label="Show people in this room">
           <UsersIcon width={13} height={13} />{memberCount} / {maxMembers}
+          <span className="text-emerald-600 dark:text-emerald-400">· {onlineCount} online</span>
           {status !== "connected" && <span className="text-amber-600 dark:text-amber-400">· {status === "connecting" ? "connecting…" : "reconnecting…"}</span>}
-        </p>
+        </button>
       </div>
 
       <div
