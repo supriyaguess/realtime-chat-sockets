@@ -8,9 +8,11 @@ interface Props {
   members: Member[];
   online: string[];
   myUserId: string;
+  // host controls, only passed for the host
+  host?: { locked: boolean; onKick: (userId: string) => void; onToggleLock: () => void };
 }
 
-export const MembersDialog = ({ open, onClose, members, online, myUserId }: Props) => {
+export const MembersDialog = ({ open, onClose, members, online, myUserId, host }: Props) => {
   const ref = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -41,10 +43,19 @@ export const MembersDialog = ({ open, onClose, members, online, myUserId }: Prop
               <span className="sender-name grid size-8 place-items-center rounded-full bg-slate-100 text-sm font-semibold dark:bg-slate-800" style={{ "--hue": hueFor(m.userId) } as React.CSSProperties}>{m.name.slice(0, 1).toUpperCase()}</span>
               <span className="flex-1 truncate">{m.name}{m.userId === myUserId && " (you)"}</span>
               {m.role === "creator" && <span className="rounded-full bg-amber-100 px-2 py-0.5 text-xs font-medium text-amber-800 dark:bg-amber-950 dark:text-amber-300">Host</span>}
+              {host && m.role !== "creator" && (
+                <button type="button" onClick={() => { if (window.confirm(`Remove ${m.name} from this room?`)) host.onKick(m.userId); }} className="rounded-full px-2 py-0.5 text-xs font-medium text-red-600 hover:bg-red-50 dark:text-red-400 dark:hover:bg-red-950">Remove</button>
+              )}
               <span className={`size-2.5 rounded-full ${online.includes(m.userId) ? "bg-emerald-500" : "bg-slate-300 dark:bg-slate-600"}`} role="img" aria-label={online.includes(m.userId) ? "Online" : "Offline"} />
             </li>
           ))}
         </ul>
+        {host && (
+          <label className="mt-4 flex cursor-pointer items-center justify-between gap-3 rounded-xl border border-slate-200 px-3 py-2.5 text-sm dark:border-slate-700">
+            <span><span className="block font-medium">Lock room</span><span className="text-xs text-slate-500 dark:text-slate-400">Nobody new can join while locked</span></span>
+            <input type="checkbox" checked={host.locked} onChange={host.onToggleLock} className="size-5 accent-emerald-600" />
+          </label>
+        )}
       </div>
     </dialog>
   );

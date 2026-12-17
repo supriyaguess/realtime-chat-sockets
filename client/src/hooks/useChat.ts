@@ -4,7 +4,7 @@ import { API_URL, extendRoom, type RoomInfo } from "../lib/api";
 import { newClientMsgId, type ChatMessage, type Item, type Member } from "../lib/messages";
 import type { StoredSession } from "../lib/session";
 
-export type ChatStatus = "connecting" | "connected" | "reconnecting" | "closed" | "unauthorized" | "error";
+export type ChatStatus = "connecting" | "connected" | "reconnecting" | "closed" | "removed" | "unauthorized" | "error";
 
 interface RoomState {
   room: RoomInfo;
@@ -65,13 +65,14 @@ export const useChat = (roomId: string, session: StoredSession) => {
     socket.on("connect", () => setStatus("connected"));
     socket.on("disconnect", (reason) => {
       // the server closes the socket itself when the room has expired
-      if (reason !== "io client disconnect") setStatus((s) => (s === "closed" ? s : "reconnecting"));
+      if (reason !== "io client disconnect") setStatus((s) => (s === "closed" || s === "removed" ? s : "reconnecting"));
     });
     socket.on("connect_error", (err) => {
       if (err.message === "ROOM_CLOSED") setStatus("closed");
       else if (err.message === "UNAUTHORIZED" || err.message === "NOT_A_MEMBER") {
         socket.disconnect();
-        setStatus("unauthorized");
+        // a removed person reconnecting lands here too, and keeps the "removed" message
+        setStatus((s) => (s === "removed" ? s : "unauthorized"));
       } else setStatus((s) => (s === "connecting" ? "connecting" : "reconnecting"));
     });
 
@@ -138,6 +139,17 @@ export const useChat = (roomId: string, session: StoredSession) => {
       addSystem("The host added more time");
     });
     socket.on("room:closed", () => setStatus("closed"));
+    socket.on("removed", () => setStatus("removed"));
+    socket.on("member:removed", ({ userId, name, memberCount }: { userId: string; name: string; memberCount?: number }) => {
+      if (memberCount !== undefined) setRoom((r) => (r ? { ...r, memberCount } : r));
+      setMembers((prev) => prev.filter((m) => m.userId !== userId));
+      setOnline((prev) => prev.filter((id) => id !== userId));
+      addSystem(`${name} was removed by the host`);
+    });
+    socket.on("room:locked", ({ locked }: { locked: boolean }) => {
+      setRoom((r) => (r ? { ...r, locked } : r));
+      addSystem(locked ? "The host locked the room" : "The host unlocked the room");
+    });
 
     const timers = typingTimers.current;
     return () => {
@@ -218,6 +230,8 @@ export const useChat = (roomId: string, session: StoredSession) => {
 
   const edit = useCallback((id: string, text: string) => request("message:edit", { id, text: text.trim() }), [request]);
   const remove = useCallback((id: string) => request("message:delete", { id }), [request]);
+  const kick = useCallback((userId: string) => request("member:kick", { userId }), [request]);
+  const setLocked = useCallback((locked: boolean) => request("room:lock", { locked }), [request]);
   const react = useCallback((id: string, emoji: string | null) => request("reaction:set", { id, emoji }), [request]);
 
   // Called on every keystroke: tells others once, then again as "stopped" after a pause.
@@ -239,7 +253,7 @@ export const useChat = (roomId: string, session: StoredSession) => {
     [roomId, session.token],
   );
 
-  return { status, room, items, members, online, typing, me: meRef.current, send, retry, edit, remove, react, notifyTyping, extend };
+  return { status, room, items, members, online, typing, me: meRef.current, send, retry, edit, remove, react, kick, setLocked, notifyTyping, extend };
 };
 
 const byTime = (a: Item, b: Item) => timeOf(a) - timeOf(b);

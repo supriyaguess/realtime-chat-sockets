@@ -61,6 +61,8 @@ export const ChatView = ({ roomInfo, session, onLostAccess }: { roomInfo: RoomIn
     setReplyTo(null);
   };
 
+  if (chat.status === "removed") return <ClosedScreen title="You were removed" text="The host removed you from this room." />;
+
   const closed = chat.status === "closed" || remaining <= 0;
   if (closed) return <ClosedScreen title="This room has ended" text="The time is up, so the room and its messages were deleted." />;
 
@@ -100,7 +102,8 @@ export const ChatView = ({ roomInfo, session, onLostAccess }: { roomInfo: RoomIn
         typingNames={typingNames}
       />
       <ShareDialog roomId={room.id} roomName={room.name} open={shareOpen} onClose={() => setShareOpen(false)} />
-      <MembersDialog open={peopleOpen} onClose={() => setPeopleOpen(false)} members={chat.members} online={chat.online} myUserId={session.userId} />
+      <MembersDialog open={peopleOpen} onClose={() => setPeopleOpen(false)} members={chat.members} online={chat.online} myUserId={session.userId}
+        host={isHost ? { locked: room.locked, onKick: (id) => void attempt(chat.kick(id)), onToggleLock: () => void attempt(chat.setLocked(!room.locked)) } : undefined} />
     </div>
   );
 };
