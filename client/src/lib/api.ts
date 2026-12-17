@@ -1,4 +1,6 @@
-export const API_URL = (import.meta.env.VITE_API_URL as string | undefined)?.replace(/\/+$/, "") || "http://localhost:4000";
+// An empty VITE_API_URL means "same origin", which is how the nginx stack serves the app.
+const configured = import.meta.env.VITE_API_URL as string | undefined;
+export const API_URL = configured === undefined ? "http://localhost:4000" : configured.replace(/\/+$/, "");
 
 export interface RoomInfo {
   id: string;
