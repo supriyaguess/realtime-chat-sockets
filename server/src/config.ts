@@ -9,6 +9,11 @@ const schema = z.object({
   MONGO_URL: z.string().default("mongodb://localhost:27017/flashhuddle"),
   // set to false to run the queue workers in a separate process
   RUN_WORKERS: z.enum(["true", "false"]).default("true").transform((v) => v === "true"),
+  // rate limits; RATE_LIMIT_ENABLED=false switches them all off
+  RATE_LIMIT_ENABLED: z.enum(["true", "false"]).default("true").transform((v) => v === "true"),
+  LIMIT_CREATE_PER_HOUR: z.coerce.number().int().positive().default(20),
+  LIMIT_JOIN_PER_MINUTE: z.coerce.number().int().positive().default(30),
+  LIMIT_MESSAGES_PER_10S: z.coerce.number().int().positive().default(15),
   JWT_SECRET: z.string().min(16, "JWT_SECRET must be at least 16 characters"),
 });
 

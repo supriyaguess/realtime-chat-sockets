@@ -4,6 +4,7 @@ import type { Redis } from "ioredis";
 import { createApp } from "./app.js";
 import { allowedOrigins, type Config } from "./config.js";
 import { HistoryDb } from "./history/mongo.js";
+import { RateLimiter } from "./rateLimit.js";
 import { createQueues, type QueueOptions } from "./queues/index.js";
 import { startWorkers } from "./queues/workers.js";
 import { RoomStore } from "./rooms/store.js";
@@ -14,11 +15,12 @@ export const createServer = (config: Config, redis: Redis, queueOptions: QueueOp
   const store = new RoomStore(redis);
   const db = new HistoryDb(config.MONGO_URL);
   const queues = createQueues(redis, queueOptions);
+  const limiter = new RateLimiter(redis, config.RATE_LIMIT_ENABLED);
   const io = new Server({ cors: { origin: allowedOrigins(config) } });
-  const app = createApp({ config, redis, store, queues, io });
+  const app = createApp({ config, redis, store, queues, io, limiter });
   const server = http.createServer(app);
   io.attach(server);
-  registerSockets(io, config, store, queues);
+  registerSockets(io, config, store, queues, limiter);
 
   const workers = config.RUN_WORKERS ? startWorkers(redis, { io, store, db }) : null;
 

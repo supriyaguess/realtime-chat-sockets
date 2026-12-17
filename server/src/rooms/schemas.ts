@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { messageText, oneLine } from "./sanitize.js";
 
 // Rooms can only live for one of these durations.
 export const TTL_OPTIONS_MINUTES = [15, 60, 360, 1440] as const;
@@ -7,10 +8,10 @@ export const TTL_OPTIONS_MINUTES = [15, 60, 360, 1440] as const;
 export const MAX_ROOM_MINUTES = 1440;
 export const EXTEND_OPTIONS_MINUTES = [15, 60] as const;
 
-const displayName = z.string().trim().min(2).max(24);
+const displayName = oneLine(2, 24);
 
 export const createRoomSchema = z.object({
-  name: z.string().trim().min(1).max(60),
+  name: oneLine(1, 60),
   ttlMinutes: z.coerce.number().refine((v) => (TTL_OPTIONS_MINUTES as readonly number[]).includes(v), {
     message: `ttlMinutes must be one of ${TTL_OPTIONS_MINUTES.join(", ")}`,
   }),
@@ -26,13 +27,13 @@ export const joinRoomSchema = z.object({
 
 export const sendMessageSchema = z.object({
   clientMsgId: z.string().min(8).max(64),
-  text: z.string().trim().min(1).max(2000),
+  text: messageText(2000),
   replyTo: z.string().min(3).max(40).optional(),
 });
 
 export const editMessageSchema = z.object({
   id: z.string().min(3).max(40),
-  text: z.string().trim().min(1).max(2000),
+  text: messageText(2000),
 });
 
 export const deleteMessageSchema = z.object({ id: z.string().min(3).max(40) });
@@ -44,6 +45,10 @@ export const reactionSchema = z.object({
   // null removes your reaction
   emoji: z.enum(REACTION_EMOJIS).nullable(),
 });
+
+export const kickSchema = z.object({ userId: z.string().min(3).max(40) });
+
+export const lockSchema = z.object({ locked: z.boolean() });
 
 export const typingSchema = z.object({ typing: z.boolean() });
 

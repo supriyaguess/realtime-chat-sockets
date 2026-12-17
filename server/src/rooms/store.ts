@@ -52,7 +52,7 @@ export type EditResult =
 
 export type JoinResult =
   | { ok: true; role: Role; userId: string; name: string; expiresAt: number; isNew: boolean }
-  | { ok: false; reason: "not_found" | "locked" | "full" | "name_taken" | "bad_password" };
+  | { ok: false; reason: "not_found" | "locked" | "full" | "name_taken" | "bad_password" | "removed" };
 
 const keys = (id: string) => ({
   room: `room:${id}`,
@@ -65,12 +65,14 @@ const keys = (id: string) => ({
   reacts: `room:${id}:reacts`,
   // userId -> number of open connections
   online: `room:${id}:online`,
+  // people the host removed, so the same session can't walk back in
+  banned: `room:${id}:banned`,
 });
 
 // Every per-room key except the room hash itself.
 const dataKeys = (id: string) => {
   const k = keys(id);
-  return [k.members, k.names, k.msgs, k.mods, k.reacts, k.online];
+  return [k.members, k.names, k.msgs, k.mods, k.reacts, k.online, k.banned];
 };
 
 // Adds a member in one atomic step: the capacity check, the name check and the
@@ -157,6 +159,8 @@ export class RoomStore {
       if (!matches) return { ok: false, reason: "bad_password" };
     }
 
+    if (args.existingUserId && (await this.redis.sismember(k.banned, args.existingUserId))) return { ok: false, reason: "removed" };
+
     const userId = args.existingUserId || nanoid(12);
     const role: Role = isCreator ? "creator" : "member";
     const expiresAt = Number(data.expiresAt);
@@ -193,6 +197,25 @@ export class RoomStore {
     for (const key of dataKeys(id)) tx.pexpireat(key, keepUntil);
     await tx.exec();
     return { ok: true, previous, expiresAt };
+  }
+
+  // Host controls. A removed person's token stops working because membership is checked on connect.
+  async kick(id: string, userId: string): Promise<{ ok: true; name: string } | { ok: false; reason: "not_found" | "forbidden" }> {
+    const k = keys(id);
+    const raw = await this.redis.hget(k.members, userId);
+    if (!raw) return { ok: false, reason: "not_found" };
+    const member = JSON.parse(raw) as { name: string; role: Role };
+    if (member.role === "creator") return { ok: false, reason: "forbidden" };
+    await this.redis.multi().hdel(k.members, userId).hdel(k.names, member.name.toLowerCase()).hdel(k.online, userId).sadd(k.banned, userId).exec();
+    await this.keepAlive(id, k.banned);
+    return { ok: true, name: member.name };
+  }
+
+  // A locked room keeps its members but accepts nobody new.
+  async setLocked(id: string, locked: boolean): Promise<boolean> {
+    if (!(await this.redis.exists(keys(id).room))) return false;
+    await this.redis.hset(keys(id).room, "locked", locked ? "1" : "0");
+    return true;
   }
 
   // Removes everything stored for a room once it has closed.

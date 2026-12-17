@@ -3,9 +3,10 @@ import type { ZodType } from "zod";
 import { verifySession, type Session } from "../auth/tokens.js";
 import type { Config } from "../config.js";
 import { logger } from "../logger.js";
+import type { RateLimiter } from "../rateLimit.js";
 import type { Queues } from "../queues/index.js";
 import { roomChannel } from "../queues/workers.js";
-import { deleteMessageSchema, editMessageSchema, reactionSchema, sendMessageSchema, typingSchema } from "../rooms/schemas.js";
+import { deleteMessageSchema, editMessageSchema, kickSchema, lockSchema, reactionSchema, sendMessageSchema, typingSchema } from "../rooms/schemas.js";
 import type { RoomStore } from "../rooms/store.js";
 
 interface SocketData {
@@ -14,9 +15,11 @@ interface SocketData {
 
 type Ack = (response: { ok: true; [key: string]: unknown } | { ok: false; code: string; message: string }) => void;
 
+const ACTION_LIMIT = { perWindow: 30, windowMs: 10_000 };
+
 const fail = (code: string, message: string) => ({ ok: false as const, code, message });
 
-export const registerSockets = (io: Server, config: Config, store: RoomStore, queues: Queues) => {
+export const registerSockets = (io: Server, config: Config, store: RoomStore, queues: Queues, limiter: RateLimiter) => {
   // Every connection must carry a session token for a room that is still open.
   io.use(async (socket, next) => {
     const token = socket.handshake.auth?.token;
@@ -34,14 +37,19 @@ export const registerSockets = (io: Server, config: Config, store: RoomStore, qu
   io.on("connection", async (socket: Socket) => {
     const { session } = socket.data as SocketData;
     const channel = roomChannel(session.roomId);
+    // one channel per person, to reach all of their tabs
+    const userChannel = `user:${session.roomId}:${session.userId}`;
     const lastId = typeof socket.handshake.auth?.lastId === "string" ? socket.handshake.auth.lastId : undefined;
 
     // Runs a handler for one event: checks the payload, the room and replies with an ack.
-    const on = <T>(event: string, schema: ZodType<T>, handler: (data: T, roomExpiresAt: number) => Promise<Record<string, unknown>>) => {
+    const on = <T>(event: string, schema: ZodType<T>, handler: (data: T, roomExpiresAt: number) => Promise<Record<string, unknown>>, limit: { perWindow: number; windowMs: number }) => {
       socket.on(event, async (payload: unknown, ack?: Ack) => {
         const reply: Ack = typeof ack === "function" ? ack : () => {};
         const parsed = schema.safeParse(payload);
         if (!parsed.success) return reply(fail("INVALID_PAYLOAD", "That request isn't valid"));
+
+        const verdict = await limiter.hit(`${event}:${session.roomId}:${session.userId}`, limit.perWindow, limit.windowMs);
+        if (!verdict.allowed) return reply(fail("RATE_LIMITED", `You're doing that too fast. Try again in ${Math.ceil(verdict.retryAfterMs / 1000)}s`));
 
         // the room may have expired while the socket was still open
         const room = await store.get(session.roomId);
@@ -69,7 +77,7 @@ export const registerSockets = (io: Server, config: Config, store: RoomStore, qu
         io.to(channel).emit("message:new", { ...message, clientMsgId: data.clientMsgId });
       }
       return { id: message.id, ts: message.ts };
-    });
+    }, { perWindow: config.LIMIT_MESSAGES_PER_10S, windowMs: 10_000 });
 
     on("message:edit", editMessageSchema, async (data, expiresAt) => {
       const result = await store.editMessage(session.roomId, session.userId, data.id, data.text);
@@ -77,7 +85,7 @@ export const registerSockets = (io: Server, config: Config, store: RoomStore, qu
       await queues.modifyMessage({ roomId: session.roomId, msgId: data.id, text: result.text, expiresAt });
       io.to(channel).emit("message:updated", { id: data.id, text: result.text, edited: true });
       return {};
-    });
+    }, ACTION_LIMIT);
 
     on("message:delete", deleteMessageSchema, async (data, expiresAt) => {
       const result = await store.deleteMessage(session.roomId, { userId: session.userId, role: session.role }, data.id);
@@ -85,14 +93,33 @@ export const registerSockets = (io: Server, config: Config, store: RoomStore, qu
       await queues.modifyMessage({ roomId: session.roomId, msgId: data.id, deleted: true, expiresAt });
       io.to(channel).emit("message:deleted", { id: data.id });
       return {};
-    });
+    }, ACTION_LIMIT);
 
     on("reaction:set", reactionSchema, async (data) => {
       const reactions = await store.setReaction(session.roomId, session.userId, data.id, data.emoji);
       if (!reactions) throw rejection("not_found");
       io.to(channel).emit("reaction:updated", { id: data.id, reactions });
       return {};
-    });
+    }, ACTION_LIMIT);
+
+    // host controls
+    on("member:kick", kickSchema, async (data) => {
+      if (session.role !== "creator") throw new Rejection("FORBIDDEN", "Only the host can remove people");
+      const result = await store.kick(session.roomId, data.userId);
+      if (!result.ok) throw result.reason === "forbidden" ? new Rejection("FORBIDDEN", "The host can't be removed") : rejection("not_found");
+      io.to(`user:${session.roomId}:${data.userId}`).emit("removed", { roomId: session.roomId });
+      io.in(`user:${session.roomId}:${data.userId}`).disconnectSockets(true);
+      const room = await store.get(session.roomId);
+      io.to(channel).emit("member:removed", { userId: data.userId, name: result.name, memberCount: room?.memberCount });
+      return {};
+    }, ACTION_LIMIT);
+
+    on("room:lock", lockSchema, async (data) => {
+      if (session.role !== "creator") throw new Rejection("FORBIDDEN", "Only the host can lock the room");
+      await store.setLocked(session.roomId, data.locked);
+      io.to(channel).emit("room:locked", { locked: data.locked });
+      return { locked: data.locked };
+    }, ACTION_LIMIT);
 
     // typing is a hint, not data: it is relayed and never stored
     let lastTypingAt = 0;
@@ -110,7 +137,7 @@ export const registerSockets = (io: Server, config: Config, store: RoomStore, qu
       if (remaining === 0) io.to(channel).emit("presence:update", { userId: session.userId, online: false });
     });
 
-    await socket.join(channel);
+    await socket.join([channel, userChannel]);
     const opened = await store.connected(session.roomId, session.userId);
     if (opened === 1) socket.to(channel).emit("presence:update", { userId: session.userId, online: true });
 
