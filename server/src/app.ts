@@ -1,0 +1,28 @@
+import express from "express";
+import cors from "cors";
+import helmet from "helmet";
+import type { Redis } from "ioredis";
+import { allowedOrigins, type Config } from "./config.js";
+
+interface Deps {
+  config: Config;
+  redis: Redis;
+}
+
+export const createApp = ({ config, redis }: Deps) => {
+  const app = express();
+
+  app.use(helmet());
+  app.use(cors({ origin: allowedOrigins(config) }));
+  app.use(express.json({ limit: "100kb" }));
+
+  // used by the host's health check and by uptime monitors
+  app.get("/health", async (_req, res) => {
+    // a dead connection queues commands forever, so don't wait for ever
+    const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), 1500));
+    const redisOk = (await Promise.race([redis.ping().catch(() => null), timeout])) === "PONG";
+    res.status(redisOk ? 200 : 503).json({ status: redisOk ? "ok" : "degraded", redis: redisOk ? "up" : "down" });
+  });
+
+  return app;
+};
